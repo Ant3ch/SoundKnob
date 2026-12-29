@@ -49,7 +49,7 @@ Check("Un geste, trois tours", (r = Spin(s => { s.crans = 2; s.gap = 0; s.burst 
     e.Key("."); Check("hasard", o.Plays == 3);
     s.fn["*"] = "next"; e.Key("*"); Check("action profil suivant", e.Act == 2);
     s.fn["/"] = "p0"; e.Key("/"); Check("action profil précis", e.Act == 0);
-    Check("touches retenues", e.BoundKeys().SetEquals(new[] { "0", ".", "+", "e", "*", "/", "1", "2", "3", "4", "5", "6", "7", "8", "9" }), string.Join(' ', e.BoundKeys()));
+    Check("touches retenues", e.BoundKeys().SetEquals(new[] { "0", ".", "+", "*", "/", "1", "2", "3", "4", "5", "6", "7", "8", "9" }), string.Join(' ', e.BoundKeys()));
 }
 {   // entrées
     var ev = new List<InputEvent>(); var i = new InputLogic(ev.Add);

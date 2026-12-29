@@ -476,6 +476,16 @@ body.big{grid-template-columns:0 0 minmax(0,1fr)}body.big nav,body.big #page{dis
 .net.mini .ni{gap:11px;padding:0 16px 0 11px;font-size:17px}
 .net.noct small{display:none!important}.net.nonm .nn b{display:none}.net.nonm.mini .ni span:nth-child(2){visibility:hidden}
 #sel.net.off .in{transition-duration:calc(var(--t)*1.1)!important}
+/* touches de la soundboard */
+.touches{color:#fff;font:400 17px/1.25 "Segoe UI Variable Text","Segoe UI",sans-serif}
+.touches .pin{padding:16px 20px 18px;border-radius:calc(var(--r)*28px);background:color-mix(in srgb,#191a1d calc(var(--op)*100%),transparent);box-shadow:0 12px 34px #0005,inset 0 0 0 1px #ffffff12}
+.touches .tt{font:600 20px/1.2 "Segoe UI Variable Display","Segoe UI",sans-serif;margin-bottom:11px}
+.touches .tl{display:grid;gap:5px 26px}.touches .two{grid-auto-flow:column}
+.touches .tk{display:flex;align-items:center;gap:11px;width:230px;border-radius:6px}
+.touches kbd{font:600 14px/1 "Segoe UI",sans-serif;min-width:28px;height:28px;padding:0 7px;border-radius:5px;background:#ffffff1f;display:grid;place-items:center;white-space:nowrap;flex:none}
+.touches .tk span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.touches .play kbd,.touches .hit kbd{background:var(--ar);color:#fff}
+.touches .tn{color:#ffffffa6;font-size:15px;margin-top:6px}
 /* ───────── Mode affichage en jeu : fond transparent ───────── */
 html.ov{color-scheme:normal}
 html.ov,html.ov body,.ov #view,.ov .stage,.ov .scr{background:none!important}
@@ -661,14 +671,10 @@ const nine=a=>[...a.slice(0,9),...Array(9).fill('')].slice(0,9);
 const setSnd=(p,k,v)=>{if(num(k))p.s[k-1]=v;else p.m={...p.m,[k]:v}};
 const KS=['7','8','9','+','4','5','6','1','2','3','e','0','.'],kl=k=>k=='e'?'↵':k;
 function buildPad(){
-  const p=P[act],st=S.style,hid=pad$.classList.contains('off');pad$.className=st+' pad'+(st=='vitre'?' glass':st=='machine'?' case':'')+(hid?' off':'');
-  const keyh=k=>{const f=S.fn[k]&&act_(S.fn[k]),nm=esc(what(p,k)||''),i=f&&f[1]?ic(f[1]):'';
-    const body=`<b class="dg">${kl(k)}</b>${i}<span class="sn">${nm}</span>`,big=k=='+'||k=='e';
-    return`<button class="k ${st=='machine'?'rub':''}" data-k="${k}" tabindex="-1" aria-label="${k=='e'?'Entrée':k} : ${nm}" title="${nm}" style="--ro:${((k.charCodeAt(0)*7)%5-2)*.7}deg"><i class="pg"></i>${st=='oblique'?`<span class="w">${big?`${i}<b class="dg" style="font-size:26px;min-width:0">${kl(k)}</b><span class="sn">${nm}</span>`:body}</span>`:body}</button>`};
-  pad$.innerHTML=`<div class="pin">${st=='machine'?'<div class="lcd" data-pl></div>':`<div class="ph">${vis(p)}<div class="${st=='gommettes'?'cut':''}">${esc(p.n)}</div><span>${p.t} sons</span></div>`}<div class="keys"><div class="nf">Verr</div>${TOP.map(k=>{const t=esc(what(p,k));return`<button class="nf" data-k="${k}" tabindex="-1" title="${t}" aria-label="${kn(k)} : ${t||'libre'}"><span>${t?`<b>${kn(k)}</b> ${t}`:kn(k)}</span></button>`}).join('')}${KS.map(keyh).join('')}</div></div>`;
-  /* réduit le texte jusqu'à ce qu'il tienne, comme un Viewbox borné */
-  $$('.sn',pad$).forEach(e=>{let z=parseFloat(getComputedStyle(e).fontSize),n=z*.72;while(z>n&&(e.scrollWidth>e.clientWidth||e.scrollHeight>e.clientHeight+z*.35))e.style.fontSize=(z-=.5)+'px'});
-  padLcd();play.forEach(clearTimeout);play.clear()}
+  const p=P[act],hid=pad$.classList.contains('off'),ks=[...'123456789','0','.','+','-','*','/','e',...S.extra.map(x=>x.id)].filter(k=>!S.fn[k]&&snd(p,k)),max=18,two=ks.length>7;
+  pad$.className='touches pad'+(hid?' off':'');
+  pad$.innerHTML=`<div class="pin"><div class="tt">${esc(p.n)}</div>${ks.length?`<div class="tl ${two?'two':''}" style="grid-template-rows:repeat(${two?Math.ceil(Math.min(ks.length,max)/2):Math.min(ks.length,max)},auto)">${ks.slice(0,max).map(k=>`<div class="tk" data-k="${esc(k)}"><kbd>${esc(kn(k))}</kbd><span>${esc(snd(p,k))}</span></div>`).join('')}</div>`:'<div class="tn">Aucune touche</div>'}${ks.length>max?`<div class="tn">et ${ks.length-max} autres</div>`:''}</div>`;
+  play.forEach(clearTimeout);play.clear()}
 function padLcd(t){const e=$('[data-pl]',pad$);if(e)e.innerHTML=dots(t||[P[act].n,P[act].t+' sons'],{cols:128,rows:22})}
 /* ── affichage : apparaître, valider, disparaître ── */
 const vS=e=>!e.classList.contains('off');

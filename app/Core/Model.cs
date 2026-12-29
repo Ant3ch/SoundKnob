@@ -49,7 +49,7 @@ public sealed class Settings
     public string click { get; set; } = "valide";   // valide | annule | muet
 
     // touches et sons
-    public Dictionary<string, string> fn { get; set; } = new() { ["0"] = "mute", ["."] = "dice", ["+"] = "again", ["e"] = "hide" };
+    public Dictionary<string, string> fn { get; set; } = new() { ["0"] = "mute", ["."] = "dice", ["+"] = "again" };
     public List<ExtraKey> extra { get; set; } = new();
     public string padOn { get; set; } = "off";      // Verr Num : off | on | always | never
     public string @out { get; set; } = "both";      // both | speakers | mic
@@ -99,7 +99,7 @@ public sealed class Profile
 
 public sealed class Config
 {
-    public const int Current = 2;
+    public const int Current = 3;
     public int Ver { get; set; }                     // 0 : fichier d'avant la 1.1
     public Settings S { get; set; } = new();
     public List<Profile> P { get; set; } = new();
@@ -155,6 +155,7 @@ public sealed class Store(string folder)
             if (c.S.size == 130) c.S.size = 110;
             if (c.S.dim == 20) c.S.dim = 0;
         }
+        if (c.Ver < 3 && c.S.fn.GetValueOrDefault("e") == "hide") c.S.fn.Remove("e"); // le pavé n'est plus dessiné
         c.Ver = Config.Current;
         return c;
     }

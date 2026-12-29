@@ -5,7 +5,7 @@ Change de soundboard Soundpad avec le knob du clavier MSI FORGE GK320.
 - **Installer** : télécharge `SoundKnob.zip` dans les [Releases](../../releases/latest), extrais-le et lance `SoundKnob.exe`. Windows 10 ou 11, avec [Soundpad](https://www.leppsoft.com/soundpad/en/).
 - L'icône rouge près de l'horloge ouvre les réglages, met en pause ou quitte.
 - **Tourner** : volume Windows. **Appuyer et tourner** : soundboards. **Garder appuyé** : revoir les sons. **Appui court** : muet.
-- **Pavé numérique** : joue les sons quand Verr Num est éteint, tape des chiffres quand il est allumé.
+- **Touches** : chaque son peut avoir n'importe quelle touche. Celles du pavé jouent les sons quand Verr Num est éteint.
 - Les réglages sont dans `donnees/`, à côté du programme. Pour changer de version, garde ce dossier.
 
 ## Dossiers

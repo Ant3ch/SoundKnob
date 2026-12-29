@@ -16,9 +16,17 @@ function preview(){pt=0;const f=$('#screen iframe'),k=knob();if(S&&f.contentWind
 
 /* ── touches ── */
 const PAD=['/','*','-','7','8','9','+','4','5','6','1','2','3','e','0','.'],num=k=>/^[1-9]$/.test(k);
-const ACT={mute:'Tout couper',dice:'Au hasard',again:'Rejouer',hide:'Masquer le pavé',show:'Montrer le pavé',next:'Soundboard suivante',prev:'Soundboard précédente',quiet:'Mode discret',none:'Rien'};
-const actName=f=>ACT[f]||'Aller à '+((P.find(q=>'p'+q.id==f)||{}).n||'?');
-const keyName=k=>{const x=S.extra.find(q=>q.id==k);return x?x.l:k=='e'?'Entrée':k=='-'?'−':k};
+const ACT={mute:'Tout couper',dice:'Au hasard',again:'Rejouer le dernier',next:'Soundboard suivante',prev:'Soundboard précédente',quiet:'Mode discret',show:'Montrer les touches'};
+const actName=f=>f=='hide'?'Masquer les touches':ACT[f]||'Aller à '+((P.find(q=>'p'+q.id==f)||{}).n||'?');
+const keyName=k=>{const x=S.extra.find(q=>q.id==k);return x?x.l:k=='e'?'Pavé Entrée':PAD.includes(k)?'Pavé '+(k=='-'?'−':k):k};
+const capText='Appuie sur une touche';
+/* touche déjà donnée : on l'ouvre ; sinon on la définit */
+const keyBtns=(ks,attr,name)=>ks.length?ks.map(k=>`<button class="kb" data-k="${esc(k)}" ${attr} aria-label="${esc(name)} : ${esc(keyName(k))}">${esc(keyName(k))}</button>`).join(''):`<button class="set" data-cap ${attr} aria-label="Définir la touche de ${esc(name)}">Définir</button>`;
+const actKeys=f=>Object.keys(S.fn).filter(k=>S.fn[k]==f);
+/** Une touche ajoutée puis abandonnée ne reste pas dans la liste. */
+const prune=()=>{S.extra=S.extra.filter(x=>S.fn[x.id]||P.some(q=>sound(q,x.id)))};
+function assignAct(k,f){S.fn={...S.fn};for(const x of actKeys(f))delete S.fn[x];S.fn[k]=f;prune();save();view=='sons'?sons():regl()}
+function clearKey(k){if(S.fn[k]){S.fn={...S.fn};delete S.fn[k]}else put(p(),k,'');prune();save();view=='sons'?sons():regl()}
 const sound=(q,k)=>(num(k)?q.s[k-1]:(q.m||{})[k])||'';
 const put=(q,k,v)=>{if(num(k))q.s[k-1]=v;else{q.m={...q.m};if(v)q.m[k]=v;else delete q.m[k]}};
 const keysOf=(q,l)=>[...PAD,...S.extra.map(x=>x.id)].filter(k=>!S.fn[k]&&sound(q,k)==l);
@@ -28,7 +36,7 @@ function assign(k,l){
   const old=sound(q,k),from=keysOf(q,l)[0];
   for(const x of keysOf(q,l))put(q,x,'');
   if(from&&from!=k&&old)put(q,from,old); /* échange, rien ne se perd */
-  put(q,k,l);save();sons();if(was&&was!='none')toast(`La touche ${keyName(k)} ne fait plus « ${actName(was)} ».`)}
+  put(q,k,l);prune();save();sons();if(was&&was!='none')toast(`La touche ${keyName(k)} ne fait plus « ${actName(was)} ».`)}
 
 /* ── vue Sons ── */
 const thumb=q=>`<span class="th ${q.sp&&!q.img?'sp':''}" style="${q.sp&&!q.img?'':`background-color:color-mix(in srgb,${q.c} 58%,#17181b);`}${q.img?`background-image:url('${q.img}');background-size:${(q.as>=1?q.as:1)*q.z}% ${(q.as>=1?1:1/q.as)*q.z}%;background-position:${q.x}% ${q.y}%`:''}">${q.img?'':q.sp?`<img alt="" src="data:image/png;base64,${q.sp}">`:svg(q.i)}</span>`;
@@ -50,21 +58,13 @@ function rows(){
   if(!real())return`<div class="empty">Ouvre Soundpad pour voir tes sons.</div>`;
   if(!q.all.length)return`<div class="empty">${canAdd(q)?'Aucun son. Clique sur « Ajouter des sons ».':`Ajoute des sons à « ${esc(q.cat)} » dans Soundpad.<br>Ils apparaîtront ici tout seuls.`}</div>`;
   return all.map(l=>{const ks=keysOf(q,l),c=cap&&cap.l==l,i=q.all.indexOf(l);
-    return`<div class="snd ${c?'cap':''}" draggable="true" data-l="${i}"><button class="ib play" data-listen="${i}" aria-label="Écouter ${esc(l)}"><svg viewBox="0 0 12 12"><path d="M1 0l11 6-11 6z"/></svg></button><span class="n">${esc(l)}</span><button class="key" data-cap="${i}" aria-label="Touche de ${esc(l)}">${c?'Appuie sur une touche':(hot[l]?`<kbd class="sp" data-tip="Raccourci réglé dans Soundpad. Il continue de marcher.">${esc(hot[l])}</kbd>`:'')+(ks.length?ks.map(k=>`<kbd>${esc(keyName(k))}</kbd>`).join(''):hot[l]?'':'<span class="set">Définir</span>')}</button>${q.own?`<button class="ib x" data-out="${i}" aria-label="Retirer ${esc(l)}">×</button>`:''}</div>`}).join('')||'<div class="empty">Aucun son trouvé.</div>'}
+    return`<div class="snd ${c?'cap':''}" draggable="true" data-l="${i}"><button class="ib play" data-listen="${i}" aria-label="Écouter ${esc(l)}"><svg viewBox="0 0 12 12"><path d="M1 0l11 6-11 6z"/></svg></button><span class="n">${esc(l)}</span><span class="key">${c?`<em>${capText}</em>`:(hot[l]?`<kbd class="sp" data-tip="Raccourci réglé dans Soundpad. Il continue de marcher.">${esc(hot[l])}</kbd>`:'')+(ks.length||!hot[l]?keyBtns(ks,`data-i="${i}"`,l):'')}</span>${q.own?`<button class="ib x" data-out="${i}" aria-label="Retirer ${esc(l)}">×</button>`:''}</div>`}).join('')||'<div class="empty">Aucun son trouvé.</div>'}
 function list(){
   const a=document.activeElement&&document.activeElement.id=='find',y=$('#rows')?$('#rows').scrollTop:0;
   $('#list').innerHTML=`<div class="bar"><h2>${esc(real()?p().n:'Sons')}</h2><input type="search" id="find" placeholder="Rechercher" aria-label="Rechercher un son" value="${esc(find)}">${real()&&canAdd(p())?'<button class="btn" data-do="addto">Ajouter des sons</button>':''}${real()?`<button class="ib" data-menu aria-label="Options de la soundboard" data-tip="Options">⋯</button>`:''}</div><div class="cols"><span>Nom</span><span>Touche</span></div><div class="scroll" id="rows">${rows()}</div>`;
   $('#rows').scrollTop=y;if(a){const f=$('#find');f.focus();f.setSelectionRange(99,99)}}
 const canAdd=q=>!!q.own||LINK.linked&&!TRIAL; /* la version d'essai de Soundpad refuse l'ajout de sons */
-function pad(){
-  const q=p(),key=(k,c='')=>{const f=S.fn[k],l=f?(f=='none'?'':actName(f)):sound(q,k);return`<button class="k ${c} ${f?'act':''} ${cap&&cap.k==k?'on':''}" data-k="${esc(k)}"><b>${k=='e'?'↵':esc(keyName(k))}</b><span>${esc(l)}</span></button>`};
-  const when={off:'Verr Num éteint : le pavé joue les sons. Allumé : il tape des chiffres.',on:'Verr Num allumé : le pavé joue les sons.',always:'Le pavé joue toujours les sons.',never:'Le pavé ne joue pas de sons.'}[S.padOn];
-  $('#pad').innerHTML=`<div class="ph"><h3>Pavé numérique</h3>${tip(when+' Glisse un son sur une touche, ou clique dessus.')}</div>
-  <div class="keys"><div class="k off top" aria-hidden="true">Verr</div>${key('/','top')}${key('*','top')}${key('-','top')}
-  ${key('7')}${key('8')}${key('9')}${key('+').replace('<button','<button style="grid-row:span 2"')}${key('4')}${key('5')}${key('6')}${key('1')}${key('2')}${key('3')}${key('e').replace('<button','<button style="grid-row:span 2"')}${key('0').replace('<button','<button style="grid-column:span 2"')}${key('.')}</div>
-  <div class="ph"><h3>Autres touches</h3>${tip('N’importe quelle touche ou combinaison, comme F8 ou Ctrl+1.')}</div>
-  <div class="more">${S.extra.map(x=>key(x.id)).join('')}<button class="btn" data-addkey>${cap&&cap.add?'Appuie sur une touche':'Ajouter'}</button></div>`}
-function sons(){cats();list();pad()}
+function sons(){cats();list()}
 
 /* ── vue Réglages ── */
 const RG={crans:[1,24,1,v=>v+(v>1?' crans':' cran')],size:[50,180,5,v=>v+' %'],qsize:[50,160,5,v=>v+' %'],padSize:[50,170,5,v=>v+' %'],op:[40,100,1,v=>v+' %'],r:[0,100,5,v=>v+' %'],t:[0,500,10,v=>v?v+' ms':'Aucune'],dwell:[200,2000,50,v=>(v/1000).toFixed(1).replace('.',',')+' s'],padTime:[300,6000,100,v=>(v/1000).toFixed(1).replace('.',',')+' s'],dim:[0,70,5,v=>v+' %'],gap:[0,600,20,v=>v+' ms'],forget:[200,2000,100,v=>(v/1000).toFixed(1).replace('.',',')+' s']};
@@ -77,7 +77,7 @@ const MODES=[['press','Appuyer et tourner'],['always','Tourner simplement'],['ho
 const PADON=[['off','Quand Verr Num est éteint'],['on','Quand Verr Num est allumé'],['always','Toujours'],['never','Jamais']];
 const MODET={press:'Tourner sans appuyer règle le volume. Un appui court coupe le son.',always:'Le knob ne règle plus le volume.',hold:'Sans la touche, le knob règle le volume.',click:'Un clic passe du volume aux soundboards, un autre revient.'};
 const COL=['#dc2638','#ff6a2b','#3fb950','#3d8bff','#ff5fa2'];
-const PAGES=[['knob','Knob'],['ecran','Affichage'],['pave','Pavé'],['sons','Sons'],['app','Application']];
+const PAGES=[['knob','Knob'],['ecran','Affichage'],['touches','Touches'],['sons','Sons'],['app','Application']];
 let pg='knob';
 const FORMATS=[['band','Bandeau'],['caro','Grande image'],['wheel','Cadran'],['list','Liste'],['mini','Une ligne'],['none','Rien']];
 const PG={
@@ -106,11 +106,13 @@ ecran:()=>`${row('Mode discret',ck('quiet'),'Une seule petite ligne à l’écra
   <h3>Animation</h3>
   ${row('Mouvement',se('ease',[['glisse','Souple'],['ressort','Ressort'],['impact','Net'],['fondu','Aucun']]))}${row('Durée',rg('t'))}
   ${row('Suivre chaque cran',ck('lean'),'Le sélecteur commence à bouger avant d’atteindre la soundboard suivante.')}${row('Disparaître après le choix',ck('hide'))}`,
-pave:()=>`${row('Montrer le pavé à l’écran',se('padMode',[['hold','En gardant le knob appuyé'],['flash','Après chaque changement'],['always','Toujours'],['never','Jamais']]),'Le pavé affiche les sons de la soundboard. Garde le knob appuyé sans tourner pour le revoir.')}
-  ${S.padMode=='flash'?row('Pendant',rg('padTime')):''}
-  ${row('Position',ps('padPos'))}${row('Taille',rg('padSize'))}
-  <h3>Touches</h3>
-  ${row('Le pavé joue les sons',se('padOn',PADON))}`,
+touches:()=>`<p class="mut">Les touches des sons se règlent dans l’onglet Sons.</p>
+  ${Object.entries(ACT).map(([f,t])=>row(t,`<span class="key">${cap&&cap.act==f?`<em>${capText}</em>`:keyBtns(actKeys(f),`data-f="${f}"`,t)}</span>`)).join('')}
+  <h3>Pavé numérique</h3>
+  ${row('Le pavé joue les sons',se('padOn',PADON),'Seulement pour les touches du pavé auxquelles tu as donné un son.')}
+  <h3>Rappel à l’écran</h3>
+  ${row('Montrer les touches',se('padMode',[['hold','En gardant le knob appuyé'],['flash','Après chaque changement'],['always','Toujours'],['never','Jamais']]),'La liste des touches et de leurs sons. Garde le knob appuyé sans tourner pour la voir.')}
+  ${S.padMode=='never'?'':`${S.padMode=='flash'?row('Pendant',rg('padTime')):''}${row('Position',ps('padPos'))}${row('Taille',rg('padSize'))}`}`,
 sons:()=>`${row('Jouer les sons dans',se('out',[['both','Casque et micro'],['speakers','Casque seulement'],['mic','Micro seulement']]),'Avec le micro, tes amis entendent les sons.')}
   <h3>Synchronisation avec Soundpad</h3>
   ${row('Reprendre les touches du pavé',ck('keys'),'Une touche du pavé réglée dans Soundpad est reprise ici.')}
@@ -126,27 +128,28 @@ app:()=>`${row('Lancer avec Windows',`<input type="checkbox" data-startup ${LINK
   ${row('Version',`<span class="mut">${esc(LINK.version||'')}</span>`)}`};
 const colors=()=>{const free=S.accent!='profil'&&!COL.includes(S.accent);return`<span class="sw">${COL.map(c=>`<button data-acc="${c}" style="--k:${c}" aria-pressed="${S.accent==c}" aria-label="${c}"></button>`).join('')}<label class="${free?'on':''}" data-tip="Autre couleur"><input type="color" data-free value="${free?S.accent:'#dc2638'}" aria-label="Autre couleur"></label></span>`};
 function regl(){
-  const y=$('#form').scrollTop,see=pg=='ecran'||pg=='pave';
+  const y=$('#form').scrollTop,see=pg=='ecran'||pg=='touches'&&S.padMode!='never';
   $('#menu').innerHTML=PAGES.map(([k,t])=>`<button data-pg="${k}" aria-current="${k==pg}">${t}</button>`).join('');
   $('#form').innerHTML=`<h2>${PAGES.find(x=>x[0]==pg)[1]}</h2>${PG[pg]()}`;$('#form').scrollTop=y;
   $('#regl').classList.toggle('solo',!see);$('#regl aside').hidden=!see}
 const REDO=['mode','padMode','quiet'];
-function set(k,v){S[k]=v;demo=pg=='pave'&&S.padMode!='never'?'pad':'sel';save();if(REDO.includes(k)||k=='accent')regl()}
+function set(k,v){S[k]=v;demo=pg=='touches'&&S.padMode!='never'?'pad':'sel';save();if(REDO.includes(k)||k=='accent')regl()}
 
 /* ── accueil ── */
+const GESTE=[['press','Appuyer et tourner','Tourner sans appuyer garde le volume.'],['always','Tourner simplement','Le volume se règle avec d’autres touches.'],['hold','Tenir une touche et tourner','Sans la touche, le knob garde le volume.'],['click','Cliquer pour basculer','Un clic passe du volume aux soundboards.']];
 let hf='';const hRows=()=>P.filter(q=>q.n.toLowerCase().includes(hf.toLowerCase())).map(q=>`<label><input type="checkbox" data-h="${q.id}" ${q.off?'':'checked'}>${thumb(q)}<span class="n">${esc(q.n)}</span><span class="mut">${q.t}</span></label>`).join('')||'<div class="empty">Rien trouvé.</div>';
 function hello(){
   const h=$('#hello');h.hidden=step<0;if(step<0)return;
   const a=P[active]||p(),n=P.length,snd=P.reduce((t,q)=>t+q.t,0),hk=P.reduce((t,q)=>t+Object.keys(q.hk||{}).length,0)+Object.values(HOT).reduce((t,o)=>t+Object.keys(o).length,0),s=(k,w)=>`${k} ${w}${k>1?'s':''}`;
   const box=(ok,c)=>`<div class="res ${ok?'ok':''}">${c}${ok?'<span class="tick" aria-label="Fait">✓</span>':''}</div>`;
   const how=esc(HOW());
-  const lock={off:'Éteins Verr Num, puis appuie',on:'Allume Verr Num, puis appuie',always:'Appuie',never:'Appuie'}[S.padOn];
+  const keysOf_=q=>[...PAD,...S.extra.map(x=>x.id)].filter(k=>!S.fn[k]&&sound(q,k)).sort();
   const ok=[LINK.linked&&real(),knob().length>0,live.ok,live.play][step];
   const body=[
     ()=>`<h2>Ouvre Soundpad</h2><p>Tes sons, tes catégories et tes raccourcis restent dans Soundpad.</p>${box(ok,ok?`Soundpad est relié : ${s(n,'catégorie')}, ${s(snd,'son')}${hk?`, ${s(hk,'raccourci')}`:''}`:'<span class="mut">En attente de Soundpad…</span>')}`,
     ()=>`<h2>Choisis tes soundboards</h2><p>Seules celles-ci défileront avec le knob.</p>${P.length>SIDE?`<input type="search" id="hfind" placeholder="Rechercher" aria-label="Rechercher une catégorie" value="${esc(hf)}">`:''}<div class="pick">${hRows()}</div><span class="mut" id="hn">${knob().length} sur ${P.length}</span>`,
-    ()=>`<h2>Change de soundboard</h2><p>${how}</p>${box(ok,LINK.knob?thumb(a)+`<b>${esc(a.n)}</b>`:'<span class="mut">Clavier MSI FORGE GK320 non détecté. Branche-le pour continuer.</span>')}<label class="opt">Je préfère ${se('mode',MODES)}</label>`,
-    ()=>`<h2>Joue un son</h2><p>${a.all.length?`${lock} sur une touche du pavé.`:`« ${esc(a.n)} » est vide. Change de soundboard avec le knob.`}</p>${box(ok,ok?`<b>${esc(live.play)}</b>`:'<span class="mut">En attente d’une touche…</span>')}<label class="opt">Le pavé joue les sons ${se('padOn',PADON.slice(0,3))}</label><label class="opt"><span class="lb">Mes amis entendent les sons ${tip('Les sons passent aussi dans ton micro. Pendant l’accueil, toi seul les entends.')}</span><input type="checkbox" data-mic ${S.out!='speakers'?'checked':''}></label>`][step]();
+    ()=>`<h2>Change de soundboard</h2><p>${how}</p>${box(ok,LINK.knob?thumb(a)+`<b>${esc(a.n)}</b>`:'<span class="mut">Clavier MSI FORGE GK320 non détecté. Branche-le pour continuer.</span>')}<div class="rad" role="radiogroup" aria-label="Geste">${GESTE.map(([v,t,d])=>`<label><input type="radio" name="geste" data-s="mode" value="${v}" ${S.mode==v?'checked':''}><span><b>${t}</b><span class="mut">${d}</span></span></label>`).join('')}</div>`,
+    ()=>`<h2>Joue un son</h2><p>${a.all.length?keysOf_(a).length?`Appuie sur une de ces touches${{off:', Verr Num éteint',on:', Verr Num allumé'}[S.padOn]||''}.`:'Donne d’abord une touche à un son.':`« ${esc(a.n)} » est vide. Change de soundboard avec le knob.`}</p>${box(ok,ok?`<b>${esc(live.play)}</b>`:'<span class="mut">En attente d’une touche…</span>')}<div class="kl">${keysOf_(a).slice(0,6).map(k=>`<span><kbd>${esc(keyName(k))}</kbd>${esc(sound(a,k))}</span>`).join('')}</div><label class="opt">Le pavé joue les sons ${se('padOn',PADON.slice(0,3))}</label><label class="opt"><span class="lb">Mes amis entendent les sons ${tip('Les sons passent aussi dans ton micro. Pendant l’accueil, toi seul les entends.')}</span><input type="checkbox" data-mic ${S.out!='speakers'?'checked':''}></label>`][step]();
   h.innerHTML=`<div class="dots" aria-label="Étape ${step+1} sur 4">${[0,1,2,3].map(i=>`<i class="${i<=step?'ok':''}"></i>`).join('')}</div><div class="step">${body}</div><div class="end"><button class="btn" data-do="skip">Passer l’accueil</button><div>${step?'<button class="btn" data-do="back">Retour</button>':''}<button class="btn main" data-do="next" ${step<2&&!ok?'disabled':''}>${step==3?'Terminer':'Continuer'}</button></div></div>`}
 function go(n){step=n;live={};post({t:'done',on:n<0});hello();if(n<0)show(view)}
 
@@ -157,7 +160,7 @@ const CHECKS=[
   {n:'Soundboards',t:()=>'Change de soundboard : '+HOW()[0].toLowerCase()+HOW().slice(1),why:'La soundboard change et le volume ne bouge pas.'},
   {n:'Rotation rapide',t:()=>'Même geste, mais tourne très vite plusieurs fois.',why:'Au moins 15 crans, sans que le volume bouge.'},
   {n:'Muet',t:()=>'Appuie brièvement sur le knob, deux fois.',skip:()=>S.mode!='press',why:'Le son du PC se coupe, puis revient.'},
-  {n:'Sons',t:()=>({off:'Éteins Verr Num, puis a',on:'Allume Verr Num, puis a'}[S.padOn]||'A')+'ppuie sur une touche du pavé qui a un son.',why:'Le son se joue dans ton casque.'},
+  {n:'Sons',t:()=>'Appuie sur la touche d’un son.',why:'Le son se joue dans ton casque.'},
   {n:'Chiffres',t:()=>({off:'Allume',on:'Éteins'}[S.padOn])+' Verr Num, puis appuie sur une touche 1 à 9 du pavé.',skip:()=>!['on','off'].includes(S.padOn),why:'Le pavé retrouve son usage normal.'}];
 const HOW=()=>({press:'Garde le knob enfoncé, tourne, puis relâche.',always:'Tourne le knob, puis arrête-toi.',hold:`Tiens ${S.hold}, tourne le knob, puis relâche.`,click:'Clique sur le knob, tourne, puis arrête-toi.'}[S.mode]);
 function checkStart(){ck_={i:-1,res:[],vol:null,mute:null};post({t:'checking',on:true});checkNext()}
@@ -186,11 +189,9 @@ const pop=$('#pop');
 function openPop(at,html,cls=''){pop.className=cls;pop.innerHTML=html;pop.hidden=false;const r=at.getBoundingClientRect(),b=pop.getBoundingClientRect();pop.style.left=Math.max(8,Math.min(innerWidth-b.width-8,r.left))+'px';pop.style.top=(r.bottom+b.height+8>innerHeight?Math.max(8,r.top-b.height-4):r.bottom+4)+'px';const f=$('select,button,input',pop);f&&f.focus()}
 const closePop=()=>{pop.hidden=true;pop.dataset.k=''};
 function keyMenu(at,k){
-  const f=S.fn[k]||'',l=sound(p(),k),x=S.extra.some(q=>q.id==k),o=[['','Jouer un son'],...Object.entries(ACT),...knob().map(q=>['p'+q.id,'Aller à '+q.n])];
-  openPop(at,`<h3>Touche ${esc(keyName(k))}</h3><select data-role aria-label="Rôle">${o.map(([v,t])=>`<option value="${v}" ${v==f?'selected':''}>${esc(t)}</option>`).join('')}</select>
-  ${f?'':`<select data-snd aria-label="Son"><option value="">Aucun son</option>${p().all.map((s,i)=>`<option value="${i}" ${s==l?'selected':''}>${esc(s)}</option>`).join('')}</select>`}
-  <label class="c"><input type="checkbox" data-block ${S.block[k]?'checked':''}>Cacher cette touche au jeu ${tip('Le jeu ne la reçoit plus, elle ne sert qu’aux sons.')}</label>${x?'<button class="btn" data-rmkey>Retirer la touche</button>':''}`);pop.dataset.k=k}
-function boardMenu(at){const q=p();openPop(at,`${q.own?`<input type="text" data-bname maxlength="40" value="${esc(q.n)}" aria-label="Nom" style="margin:4px 4px 6px">`:''}<button class="it" data-b="img">Choisir une image</button>${q.img?'<button class="it" data-b="noimg">Reprendre l’icône de Soundpad</button>':''}<label class="it">Couleur<input type="color" data-bcol value="${q.c}" style="margin-left:auto;width:34px;height:24px;border:0;background:none;padding:0"></label><button class="it" data-b="off">${q.off?'Mettre sur le knob':'Retirer du knob'}</button>${q.own?`${TRIAL?'':'<button class="it" data-b="mirror">Copier dans Soundpad</button>'}<button class="it" data-b="delete">Supprimer</button>`:''}`,'menu')}
+  openPop(at,`<h3>${esc(keyName(k))}</h3><label class="c"><input type="checkbox" data-block ${S.block[k]?'checked':''}>Cacher au jeu ${tip('Le jeu ne reçoit plus cette touche, elle ne sert qu’à SoundKnob.')}</label><div class="btns"><button class="btn" data-rekey>Changer</button><button class="btn" data-rmkey>Retirer</button></div>`);
+  pop.dataset.k=k;pop.dataset.i=at.dataset.i||'';pop.dataset.f=at.dataset.f||''}
+function boardMenu(at){const q=p();openPop(at,`${q.own?`<input type="text" data-bname maxlength="40" value="${esc(q.n)}" aria-label="Nom" style="margin:4px 4px 6px">`:''}<button class="it" data-b="img">Choisir une image</button>${q.img?'<button class="it" data-b="noimg">Reprendre l’icône de Soundpad</button>':''}<label class="it">Couleur<input type="color" data-bcol value="${q.c}" style="margin-left:auto;width:34px;height:24px;border:0;background:none;padding:0"></label>${q.off?'':`<div class="it">Touche directe<span class="key" style="margin-left:auto">${keyBtns(actKeys('p'+q.id),`data-f="p${q.id}"`,'Aller à '+q.n)}</span></div>`}<button class="it" data-b="off">${q.off?'Mettre sur le knob':'Retirer du knob'}</button>${q.own?`${TRIAL?'':'<button class="it" data-b="mirror">Copier dans Soundpad</button>'}<button class="it" data-b="delete">Supprimer</button>`:''}`,'menu')}
 /* ── choisir des sons dans toute la bibliothèque ── */
 let sheet=null;
 const inCats=()=>{const m=new Map();for(const q of P)if(!q.own)for(const u of Object.values(q.urls||{}))m.set(u,[...(m.get(u)||[]),q.n]);return m};
@@ -223,7 +224,8 @@ addEventListener('keydown',e=>{
   if(/^(Control|Shift|Alt|Meta)/.test(e.code)||e.code=='NumLock')return;
   const mods=(e.ctrlKey?'Ctrl+':'')+(e.altKey?'Alt+':'')+(e.shiftKey?'Maj+':''),m=/^Numpad(\d)$/.exec(e.code),pk=!mods&&(m?m[1]:PC[e.code]),id=pk||mods+e.code,c=cap;
   if(!pk&&!S.extra.some(x=>x.id==id))S.extra=[...S.extra,{id,l:mods+(m?'Pavé '+m[1]:label(e))}];
-  capture(null);if(c.l)assign(id,c.l);else{save();pad();const b=$(`[data-k="${CSS.escape(id)}"]`);b&&keyMenu(b,id)}
+  if(!pk)S.block={...S.block}; /* hors du pavé, le jeu continue de recevoir la touche */
+  capture(null);if(c.l)assign(id,c.l);else assignAct(id,c.act);
   if(!pk&&!mods&&/^(Key|Digit|Space|Tab)/.test(e.code))toast('Attention, cette touche sert peut-être déjà dans ton jeu.')},true);
 
 /* ── actions ── */
@@ -232,18 +234,18 @@ document.addEventListener('click',e=>{
   if(!pop.hidden&&!pop.contains(e.target)){const same=b&&b.dataset.k&&b.dataset.k==pop.dataset.k;closePop();if(same)return}
   if(!b){if(cap)capture(null);return}
   const d=b.dataset,q=p();
-  if(d.pg){pg=d.pg;demo=pg=='pave'&&S.padMode!='never'?'pad':'sel';$('#form').scrollTop=0;if(cap)capture(null);else regl();return preview()}
+  if(d.pg){pg=d.pg;demo=pg=='touches'&&S.padMode!='never'?'pad':'sel';$('#form').scrollTop=0;if(cap)capture(null);else regl();return preview()}
   if(d.step)return spin(+d.step);
   if(d.view){if(cap)capture(null);show(d.view)}
   else if(d.side){const q=P[d.side];move(q,!q.off)}
   else if(d.out){const l=q.all[d.out],u=q.urls[l];q.own=q.own.filter(x=>x!=u);save()}
   else if(d.cat){cur=+d.cat;find='';if(cap)capture(null);else sons()}
   else if(d.listen)post({t:'listen',id:q.id,label:q.all[d.listen]});
-  else if(d.cap){const l=q.all[d.cap];capture(cap&&cap.l==l?null:{l})}
-  else if('addkey'in d)capture(cap?null:{add:1});
+  else if('cap'in d){closePop();capture(d.f?{act:d.f}:{l:q.all[d.i]})}
+  else if('rekey'in d){const x=pop.dataset;closePop();capture(x.f?{act:x.f}:{l:q.all[x.i]})}
   else if('hold'in d)capture(cap?null:{hold:1});
-  else if(d.k){if(cap&&cap.l){const l=cap.l;capture(null);assign(d.k,l)}else keyMenu(b,d.k)}
-  else if('rmkey'in d){const k=pop.dataset.k;S.extra=S.extra.filter(x=>x.id!=k);S.fn={...S.fn};delete S.fn[k];S.block={...S.block};delete S.block[k];P.forEach(x=>put(x,k,''));closePop();save();sons()}
+  else if(d.k)keyMenu(b,d.k);
+  else if('rmkey'in d){const k=pop.dataset.k;closePop();clearKey(k)}
   else if('menu'in d)boardMenu(b);
   else if(d.b){closePop();
     if(d.b=='img')return $('#file').click();
@@ -292,8 +294,6 @@ document.addEventListener('change',e=>{const t=e.target,d=t.dataset,k=pop.datase
   else if('mic'in d)set('out',t.checked?'both':'speakers');
   else if('pc'in d)set('accent',t.checked?'profil':'#dc2638');
   else if('free'in d)regl();
-  else if('role'in d){S.fn={...S.fn};if(t.value)S.fn[k]=t.value;else delete S.fn[k];save();sons();keyMenu($(`#pad [data-k="${CSS.escape(k)}"]`),k)}
-  else if('snd'in d){const l=t.value===''?'':p().all[t.value];if(l)assign(k,l);else{put(p(),k,'');save();sons()}closePop()}
   else if('block'in d){S.block={...S.block};if(t.checked)S.block[k]=true;else delete S.block[k];save()}
   else if(t.id=='file'&&t.files[0]){const g=new Image(),u=URL.createObjectURL(t.files[0]);t.value='';
     g.onload=()=>{const s=Math.min(1,640/Math.max(g.width,g.height)),c=document.createElement('canvas');c.width=Math.max(1,g.width*s);c.height=Math.max(1,g.height*s);c.getContext('2d').drawImage(g,0,0,c.width,c.height);URL.revokeObjectURL(u);Object.assign(p(),{img:c.toDataURL('image/webp',.88),as:g.width/g.height||1,x:50,y:50,z:100});save();sons()};
@@ -305,11 +305,11 @@ document.addEventListener('dragstart',e=>{const c=e.target.closest&&e.target.clo
   const r=e.target.closest&&e.target.closest('.snd');if(!r)return;drag=p().all[r.dataset.l];e.dataTransfer.setData('text/plain',drag);e.dataTransfer.effectAllowed='copy'});
 document.addEventListener('dragover',e=>{const c=e.target.closest;if(!c)return;clean();
   if(dragCat){const r=e.target.closest('.cat'),z=e.target.closest('[data-zone]');if(z){e.preventDefault();r&&P[r.dataset.row]!=dragCat?r.classList.add('above'):0}return}
-  const k=drag&&(e.target.closest('#pad [data-k]')||e.target.closest('.cat'));if(k&&!(k.dataset.row&&!canAdd(P[k.dataset.row]))){e.preventDefault();k.classList.add('drop')}});
+  const k=drag&&e.target.closest('.cat');if(k&&!(k.dataset.row&&!canAdd(P[k.dataset.row]))){e.preventDefault();k.classList.add('drop')}});
 document.addEventListener('drop',e=>{e.preventDefault();clean();
   if(dragCat){const r=e.target.closest('.cat'),z=e.target.closest('[data-zone]'),b=r&&P[r.dataset.row];if(z&&b!=dragCat)move(dragCat,z.dataset.zone=='off',b);dragCat=null;return}
-  const k=drag&&e.target.closest('#pad [data-k]'),c=drag&&e.target.closest('.cat');
-  if(k)assign(k.dataset.k,drag);else if(c&&canAdd(P[c.dataset.row])){add(P[c.dataset.row],[p().urls[drag]]);toast(`Ajouté à ${P[c.dataset.row].n}.`)}drag=null});
+  const c=drag&&e.target.closest('.cat');
+  if(c&&canAdd(P[c.dataset.row])){add(P[c.dataset.row],[p().urls[drag]]);toast(`Ajouté à ${P[c.dataset.row].n}.`)}drag=null});
 document.addEventListener('dragend',()=>{drag=dragCat=null;clean()});
 
 /* ── messages ── */
@@ -326,7 +326,7 @@ const IN={
   live(m){
     if(ck_&&CK[m.k])CK[m.k](m);
     if(m.k=='ok'){const i=P.findIndex(q=>q.id==m.id);if(i>=0){active=i;live.ok=true;if(step<0&&view=='sons'&&!cap&&pop.hidden){cur=i;sons()}}}
-    if(m.k=='play'){live.play=m.label;if(step<0&&view=='sons')for(const k of keysOf(p(),m.label)){const b=$(`#pad [data-k="${CSS.escape(k)}"]`);if(b){b.classList.add('hit');setTimeout(()=>b.classList.remove('hit'),350)}}}
+    if(m.k=='play'){live.play=m.label;if(step<0&&view=='sons')$$('.snd').forEach(r=>{if(p().all[r.dataset.l]==m.label){r.classList.add('hit');setTimeout(()=>r.classList.remove('hit'),350)}})}
     if(step>=0&&m.k!='turn')hello()}};
 if(host)host.addEventListener('message',e=>IN[e.data.t]&&IN[e.data.t](e.data));
 show('sons');post({t:'ready'});

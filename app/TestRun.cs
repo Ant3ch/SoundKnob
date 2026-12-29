@@ -85,11 +85,11 @@ sealed class TestRun(string folder, App app, bool fake)
             foreach (var js in new[]
             {
                 "1", "document.querySelector('[data-do=next]').click()", "document.querySelector('[data-do=next]').click()", "document.querySelector('[data-do=next]').click()", "document.querySelector('[data-do=next]').click()",
-                "document.querySelector('[data-cat=\"0\"]').click();document.querySelector('[data-k=\"7\"]').click()",
-                "document.body.click();document.querySelector('[data-cap=\"1\"]').click()",
+                "document.querySelector('[data-cat=\"0\"]').click();document.querySelector('.kb').click()",
+                "document.querySelector('[data-rekey]').click();document.dispatchEvent(new KeyboardEvent('keydown',{code:'F8',key:'F8',bubbles:true}));capture({l:p().all[1]})",
                 "document.dispatchEvent(new KeyboardEvent('keydown',{code:'Numpad8',key:'8',bubbles:true}))",
                 "document.querySelector('[data-view=regl]').click()",
-                "document.querySelector('[data-pg=ecran]').click()", "document.querySelector('[data-step=\"1\"]').click()", "document.querySelector('[data-pg=pave]').click()", "document.querySelector('[data-pg=app]').click()",
+                "document.querySelector('[data-pg=ecran]').click()", "document.querySelector('[data-step=\"1\"]').click()", "document.querySelector('[data-pg=touches]').click()", "document.querySelector('[data-pg=app]').click()",
             })
             {
                 await w.Run(js); await Task.Delay(450);
