@@ -169,7 +169,7 @@ sealed class App : ApplicationContext, IOutput
 
     void Keys() => input.Logic.Config = paused
         ? InputConfig.Empty with { Mode = "hold", HoldCode = "", Click = "muet" }
-        : new InputConfig(cfg.S.mode, cfg.S.holdC, cfg.S.click, cfg.S.padOn, engine.BoundKeys(), Hidden(), cfg.S.padMode == "hold");
+        : new InputConfig(cfg.S.mode, cfg.S.holdC, cfg.S.click, cfg.S.padOn, engine.BoundKeys(), Hidden(), cfg.S.padMode == "hold", true);
 
     /// <summary>Logiciel MSI ouvert ? Il peut redéfinir le knob ; nous ne touchons jamais à l'éclairage, donc rien d'autre ne se croise.</summary>
     static string MsiSoftware()
@@ -192,7 +192,7 @@ sealed class App : ApplicationContext, IOutput
         {
             case InputKind.Notch: engine.Notch(e.Dir, e.Held, now); break;
             case InputKind.Release: engine.Release(); break;
-            case InputKind.Click: engine.Click(); break;
+            case InputKind.Click: engine.Click(now); break;
             case InputKind.Mode: engine.ModeToggled(e.Dir == 1); break;
             case InputKind.Key: engine.Key(e.Key); break;
             case InputKind.Peek: Show(new { t = "peek", on = e.Dir == 1 }); break;
@@ -275,6 +275,7 @@ sealed class App : ApplicationContext, IOutput
         {
             window = new SettingsWindow(environment, icon);
             window.Received += OnSettings;
+            window.Deactivate += (_, _) => input.Logic.Paused = false; // la fenêtre le redemande à son retour
             window.FormClosed += (_, _) => { window = null; input.Logic.Paused = false; checking = false; listen.Stop(); };
             SendSettings();
         }
@@ -306,8 +307,11 @@ sealed class App : ApplicationContext, IOutput
                 Configure();
                 PlaceOverlays();
                 foreach (var o in overlays) o.Send(new { t = "state", cfg.S, P = OnKnob is { Count: > 0 } k ? k : new() { Nothing }, act = engine.Act });
+                window?.Send(new { t = "live", k = "act", id = engine.Active?.id ?? -1 });
                 saveSoon.Stop(); saveSoon.Start();
                 break;
+            case "use": engine.Choose(m.GetProperty("id").GetInt32()); break;
+            case "move": MoveSound(m); break;
             case "reset":
                 cfg.S = new(); cfg.P.Clear();  cfg.Seen.Clear(); cfg.NextId = 0; cfg.Act = -1;
                 Sync.Apply(cfg, now);
@@ -342,6 +346,26 @@ sealed class App : ApplicationContext, IOutput
             case "done": cfg.Done = m.GetProperty("on").GetBoolean(); saveSoon.Start(); break;
             case "show": Demo(); break;
         }
+    }
+
+    /// <summary>Un son glissé d'une soundboard à une autre. Une soundboard personnalisée n'est qu'une liste : Soundpad n'est pas touché.</summary>
+    void MoveSound(JsonElement m)
+    {
+        Profile? Find(string name) => cfg.P.FirstOrDefault(x => x.id == m.GetProperty(name).GetInt32());
+        var label = m.GetProperty("label").GetString()!;
+        if (Find("from") is not { } from || Find("to") is not { } to || from == to || !from.urls.TryGetValue(label, out var url)) return;
+        bool copy = m.GetProperty("copy").GetBoolean() || to.own != null && from.own == null;
+        void Done()
+        {
+            if (!copy && from.own != null) from.own = from.own.Where(u => u != url).ToList();
+            if (to.own != null && !to.own.Contains(url)) to.own = to.own.Append(url).ToList();
+            Sync.Apply(cfg, now);
+            Publish();
+            saveSoon.Start();
+            Say(copy ? $"Ajouté à « {to.n} »." : $"Déplacé dans « {to.n} ».");
+        }
+        if (to.own != null) Done();
+        else soundpad.Move(copy || from.own != null ? "" : from.cat, to.cat, url, label, ok => { if (ok) ui.Post(_ => Done(), null); });
     }
 
     Profile? Own(JsonElement m) => cfg.P.FirstOrDefault(x => x.own != null && x.id == m.GetProperty("id").GetInt32());

@@ -28,7 +28,7 @@ sealed class TestRun(string folder, App app, bool fake)
         {
             for (int k = 0; k < 100 && !(app.Linked && app.Config.P.Count > 0); k++) await Task.Delay(50);
             log.Add($"Soundpad relié : {app.Linked}, {app.Config.P.Count} catégories, sur le knob : {string.Join(", ", app.Config.P.Where(p => !p.off).Select(p => $"{p.n} ({p.t})"))}");
-            if (fake) { await Many(log); goto end; }
+            if (fake) { await (Environment.GetEnvironmentVariable("SK_PART") == "c" ? Moves(log) : Many(log)); goto end; }
             if (Environment.GetEnvironmentVariable("SK_PART") == "b") goto partB;
             var boot = System.Diagnostics.Stopwatch.StartNew();
             while (!app.Overlays[0].Warm && boot.ElapsedMilliseconds < 8000) await Task.Delay(20);
@@ -161,5 +161,47 @@ sealed class TestRun(string folder, App app, bool fake)
         bool read = app.Import(path); await Task.Delay(800);
         log.Add($"export puis import : {read}, course {app.Config.S.crans}, sur le knob : {string.Join(", ", app.Config.P.Where(p => !p.off).Select(p => p.n))}, copie de sécurité : {File.Exists(Path.Combine(app.DataFolder, "avant-import.soundknob"))}");
         log.Add("erreurs : " + await w.Run("JSON.stringify(window.__err||[])"));
+    }
+
+    /// <summary>Sous-catégories, sélection + touche, touche pour y aller, glisser, knob vide.</summary>
+    async Task Moves(List<string> log)
+    {
+        app.Config.Done = true; app.Republish();
+        var w = app.OpenSettings(quiet: true); await Loaded(w);
+        int n = 1;
+        async Task Do(string js, int wait = 400) { await w.Run(js); await Task.Delay(wait); using var f = File.Create(Path.Combine(folder, $"b{n++}.png")); await w.Snapshot(f); }
+        string Cat(string name) => $"document.querySelector(`[data-row=\"${{P.findIndex(q=>q.n=='{name}')}}\"]`)";
+        const string key = "var KD=(code,key)=>document.body.dispatchEvent(new KeyboardEvent('keydown',{code,key,bubbles:true,cancelable:true}));";
+        Profile Of(string name) => app.Config.P.Single(p => p.n == name);
+        await Do(key + $"{Cat("Memes")}.querySelector('.go').click()");
+        app.OnInput(new(InputKind.Notch, 1, false)); await Task.Delay(500);
+        log.Add($"knob vide, à l'écran : {await app.Overlays[0].Run("document.querySelector('.touches').innerText")} ; visible : {app.Overlays[0].OnScreen}");
+        await Task.Delay(2600); log.Add($"puis écran libre : {!app.Overlays[0].OnScreen}");
+        await Do($"document.querySelector('.note .btn').click();{Cat("Films 1")}.querySelector('.side').click()", 600);
+        // un son choisi puis une touche
+        await Do("document.querySelectorAll('.snd .n')[1].click()");
+        await Do("KD('KeyK','k')", 500);
+        log.Add($"sélection + K : {Of("Memes").m.GetValueOrDefault("KeyK")} ; touches retenues : {app.Engine.BoundKeys().Contains("KeyK")}");
+        await w.Run("document.querySelectorAll('.snd .n')[1].click();KD('Delete','Delete')"); await Task.Delay(500);
+        log.Add($"Suppr retire la touche : {!Of("Memes").m.ContainsKey("KeyK")}");
+        // touche pour y aller
+        await w.Run($"{Cat("Films 1")}.querySelector('.go').click();document.querySelector('[data-menu]').click()"); await Do("1");
+        await Do("document.querySelector('#pop [data-cap]').click()"); await Do("KD('F14','F14')", 600);
+        await Task.Delay(300); Keybd(0x7D, 0x65, 0); Keybd(0x7D, 0x65, 2); await Task.Delay(500);
+        log.Add($"touche F14 réelle : {app.Engine.Active?.n}"); await Do("1");
+        // glisser, avec de vrais évènements de la page
+        string Drag(string label, string to, bool ctrl = false) => $"{{const dt=new DataTransfer(),s=[...document.querySelectorAll('.snd')].find(x=>p().all[x.dataset.l]=='{label}'),c={Cat(to)};const ev=(e,t)=>e.dispatchEvent(new DragEvent(t,{{bubbles:true,cancelable:true,dataTransfer:dt,ctrlKey:{(ctrl ? "true" : "false")}}}));ev(s,'dragstart');ev(c,'dragover');ev(c,'drop');}}";
+        await w.Run($"{Cat("Memes")}.querySelector('.go').click()"); await Task.Delay(300);
+        await Do(Drag("Memes son 0-4", "Films 1"), 1800);
+        log.Add($"déplacé vers la sous-catégorie : source {Of("Memes").all.Contains("Memes son 0-4")}, arrivée {Of("Films 1").all.Contains("Memes son 0-4")} (attendu False, True)");
+        await w.Run(Drag("Memes son 0-6", "Rage", true)); await Task.Delay(1500);
+        log.Add($"copié avec Ctrl : source {Of("Memes").all.Contains("Memes son 0-6")}, arrivée {Of("Rage").all.Contains("Memes son 0-6")} (attendu True, True)");
+        await w.Run("post({t:'new',name:'Perso A',urls:[LIB[0][0],LIB[1][0]],mirror:false});post({t:'new',name:'Perso B',urls:[LIB[2][0]],mirror:false})"); await Task.Delay(900);
+        await w.Run($"{Cat("Perso A")}.querySelector('.go').click()"); await Task.Delay(300);
+        await w.Run("var LL=p().all[0]"); await w.Run(Drag("LL", "Perso B").Replace("=='LL'", "==LL")); await Task.Delay(700);
+        log.Add($"entre personnalisées : A {Of("Perso A").t}, B {Of("Perso B").t} (attendu 1, 2)");
+        await Do("TRIAL=true;" + Drag("x", "Rage").Replace("=='x'", "==p().all[0]"), 300);
+        await w.Run("document.querySelector('[data-view=regl]').click()"); await Do("document.querySelector('[data-pg=knob]').click()");
+        log.Add("erreurs : " + await w.Run("JSON.stringify(window.__err||[])") + await app.Overlays[0].Run("JSON.stringify(window.__err||[])"));
     }
 }

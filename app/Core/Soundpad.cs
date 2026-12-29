@@ -8,20 +8,23 @@ namespace SoundKnob;
 /// <param name="Pad">Touche du pavé que Soundpad lui donne déjà, sinon vide.</param>
 /// <param name="Hot">Raccourci Soundpad lisible, sinon vide.</param>
 public sealed record Sound(int Index, string Label, string Url, string Pad = "", string Hot = "");
-public sealed record Category(int Index, string Name, IReadOnlyList<Sound> Sounds, string Icon = "")
+public sealed record Category(int Index, string Name, IReadOnlyList<Sound> Sounds, string Icon = "", string Up = "")
 {
-    /// <summary>Lit la réponse de GetCategories/GetCategory. Les noms en double reçoivent « (2) ».</summary>
+    /// <summary>Lit la réponse de GetCategories/GetCategory. Les noms en double reçoivent « (2) », ou le nom de leur catégorie parente. Up : la catégorie qui la contient.</summary>
     public static List<Category> Parse(string xml)
     {
         var used = new HashSet<string>();
         var result = new List<Category>();
-        foreach (var c in XDocument.Parse(xml.Trim('\0', ' ', '\r', '\n')).Descendants("Category"))
+        static string Raw(XElement c) => ((string?)c.Attribute("name"))?.Trim() is { Length: > 0 } n ? n : "Sans nom";
+        // type 1 = « Tous les sons »
+        var all = XDocument.Parse(xml.Trim('\0', ' ', '\r', '\n')).Descendants("Category").Where(c => (string?)c.Attribute("type") != "1").ToList();
+        var names = new Dictionary<XElement, string>();
+        foreach (var c in all)
         {
-            // type 1 = « Tous les sons »
-            if ((string?)c.Attribute("type") == "1") continue;
-            var sounds = Read(c);
-            var name = ((string?)c.Attribute("name"))?.Trim();
-            result.Add(new Category((int?)c.Attribute("index") ?? 0, Unique(string.IsNullOrEmpty(name) ? "Sans nom" : name, used), sounds, (string?)c.Attribute("icon") ?? ""));
+            var up = c.Parent != null ? names.GetValueOrDefault(c.Parent, "") : "";
+            bool twice = up != "" && all.Count(x => Raw(x) == Raw(c)) > 1;
+            names[c] = Unique(twice ? $"{up} / {Raw(c)}" : Raw(c), used);
+            result.Add(new Category((int?)c.Attribute("index") ?? 0, names[c], Read(c), (string?)c.Attribute("icon") ?? "", up));
         }
         return result;
     }
@@ -184,7 +187,7 @@ public sealed class SoundpadClient : IDisposable
         trial = await Ask("IsTrial()") == "1";
         lastXml = seen;
         // Soundpad note aussi chaque lecture : on ne signale que ce qui change vraiment.
-        var shape = string.Join('\n', cats.Select(c => c.Name + "\t" + c.Icon.GetHashCode() + "\t" + string.Join('\t', c.Sounds.Select(s => s.Label + "|" + s.Url + "|" + s.Pad + "|" + s.Hot)))) + "\n\n" + string.Join('\t', library.Select(s => s.Label + "|" + s.Url)) + trial;
+        var shape = string.Join('\n', cats.Select(c => c.Name + "\t" + c.Up + "\t" + c.Icon.GetHashCode() + "\t" + string.Join('\t', c.Sounds.Select(s => s.Label + "|" + s.Url + "|" + s.Pad + "|" + s.Hot)))) + "\n\n" + string.Join('\t', library.Select(s => s.Label + "|" + s.Url)) + trial;
         if (shape == lastShape) return;
         lastShape = shape;
         Changed?.Invoke(new Snapshot(cats, library, trial));
@@ -200,7 +203,7 @@ public sealed class SoundpadClient : IDisposable
             {
                 var xml = await Ask($"GetCategory({c.Index}, true, false)");
                 var now = xml.StartsWith("<?xml") ? Category.Parse(xml).FirstOrDefault() : null;
-                bool same = now != null && (now.Name == category || category.StartsWith(now.Name + " ("));
+                bool same = now != null && (now.Name == category || category.StartsWith(now.Name + " (") || category.EndsWith(" / " + now.Name));
                 var s = same ? now!.Sounds.FirstOrDefault(x => x.Url == url && x.Label == label) ?? now.Sounds.FirstOrDefault(x => x.Url == url) : null;
                 if (s != null)
                 {
@@ -274,6 +277,50 @@ public sealed class SoundpadClient : IDisposable
         }
         return ok;
     }
+
+    /// <summary>
+    /// Copie un son dans une autre catégorie puis, si « from » est donné, le retire de la première.
+    /// Soundpad ne sait retirer que « la sélection » : tout est relu après, et annulé si autre chose a bougé.
+    /// </summary>
+    public void Move(string from, string to, string url, string label, Action<bool>? done = null) => jobs.Writer.TryWrite(async () =>
+    {
+        bool ok = false;
+        string? problem = "Soundpad n’a pas répondu. Vérifie où se trouve le son.";
+        try
+        {
+            await Reread();
+            if (trial) { problem = "La version d’essai de Soundpad ne permet pas de déplacer un son."; return; }
+            if (!await Add(to, new[] { url })) { problem = "Soundpad a refusé ce son."; return; }
+            await Reread();
+            if (cats.FirstOrDefault(c => c.Name == to)?.Sounds.Any(s => s.Url == url) != true) { problem = "Soundpad a refusé ce son."; return; }
+            if (from == "") { ok = true; return; }
+            var source = cats.FirstOrDefault(c => c.Name == from);
+            var row = source?.Sounds.FirstOrDefault(s => s.Url == url && s.Label == label);
+            if (source == null || row == null) { ok = true; return; } // déjà parti
+            problem = $"Son copié, mais Soundpad n’a pas voulu le retirer de « {from} ».";
+            string before = Contents(), wanted = Contents(source, row);
+            if (!(await Ask($"DoSelectCategory({source.Index})")).StartsWith("R-200") || !(await Ask($"DoSelectIndex({row.Index})")).StartsWith("R-200")) return;
+            var answer = await Ask("DoRemoveSelectedEntries(false)");
+            var state = before;
+            for (int k = 0; k < 10 && state == before && answer.StartsWith("R-200"); k++) { await Task.Delay(100, stop.Token); await Reread(); state = Contents(); }
+            if (state == wanted) { ok = true; return; }
+            if (state == before) return;
+            await Ask("DoUndo()");
+            for (int k = 0; k < 10 && state != before; k++) { await Task.Delay(100, stop.Token); await Reread(); state = Contents(); }
+            problem = state == before ? "Son copié. Le retrait a été annulé, car il aurait touché d’autres sons." : "Vérifie ta liste dans Soundpad : le retrait a touché d’autres sons (Édition > Annuler).";
+        }
+        finally
+        {
+            if (!ok) Failed?.Invoke(problem!);
+            done?.Invoke(ok);
+        }
+    });
+
+    async Task Reread() { lastXml = ""; await Refresh(); }
+
+    /// <summary>Tout le contenu de Soundpad, sans tenir compte de l'ordre ; « moins » ce son dans cette catégorie.</summary>
+    string Contents(Category? minus = null, Sound? sound = null) =>
+        string.Join('\n', cats.Select(c => c.Name + "\t" + string.Join('\t', c.Sounds.Where(s => c != minus || s != sound).Select(s => s.Url).Order(StringComparer.Ordinal)))) + "\n\n" + string.Join('\t', library.Select(s => s.Url).Order(StringComparer.Ordinal));
 
     public void Stop() => jobs.Writer.TryWrite(async () => await Ask("DoStopSound()"));
 

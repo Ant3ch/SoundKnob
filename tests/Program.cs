@@ -34,11 +34,19 @@ Check("Un geste, trois tours", (r = Spin(s => { s.crans = 2; s.gap = 0; s.burst 
     e.Tick(2711); Check("délai atteint", e.Act == 2);
     s.loop = false; e.Notch(1, false, 9000); Check("bout de liste", e.Sel == 2);
     e.Tick(20000);
-    s.mode = "always"; s.click = "annule"; e.Notch(-1, false, 30000); e.Click();
+    s.mode = "always"; s.click = "annule"; e.Notch(-1, false, 30000); e.Click(30010);
     Check("clic annule", e.Sel == 2 && e.Act == 2 && !e.Open);
     e.Notch(-1, true, 40000); e.Tick(44001);
     Check("appui jamais relâché : validé et libéré", !e.Open && o.Forced);
-    s.mode = "press"; e.Click(); Check("appui court : muet", o.Muted == 1);
+    s.mode = "press"; e.Click(60000); Check("appui court : rien par défaut", o.Muted == 0 && o.Stops == 0);
+    s.tap = "muet"; e.Click(61000); Check("appui court : muet", o.Muted == 1);
+    s.tap = "stop"; e.Click(62000); Check("appui court : sons arrêtés", o.Muted == 1 && o.Stops == 1);
+    // cas réel du 29 décembre : appui 0,1 s après la validation automatique
+    s.tap = "muet"; s.mode = "always"; s.click = "valide"; e.Notch(-1, false, 70000); e.Tick(70701); e.Click(70820); Check("appui juste après un choix : ignoré", !e.Open && o.Muted == 1);
+    e.Choose(2); Check("choix depuis la fenêtre", e.Active!.id == 2);
+    s.fn["F5"] = "p1"; s.fn["F6"] = "p99"; Check("touche vers une soundboard hors du knob : laissée au jeu", e.BoundKeys().Contains("F5") && !e.BoundKeys().Contains("F6"));
+    e.Key("F5"); Check("touche pour y aller", e.Active!.id == 1);
+    e.Configure(s, new(), -1); o.Last = ""; e.Notch(1, true, 90000); Check("knob vide : signalé", o.Last.Contains("empty"));
 }
 {   // touches
     var o = new Fake(); var e = new Engine(o); var s = new Settings();
@@ -173,6 +181,10 @@ foreach (var f in new[] { "essai1.log", "essai2.log" })
     Check("import : sons retrouvés malgré un autre dossier", im.P.Single(p => p.n == "Perso").all.SequenceEqual(new[] { "b" }));
     foreach (var bad in new[] { "", "{}", "[]", "abc", "{\"S\":null,\"P\":null}", "{\"S\":{},\"P\":[null]}" }) { File.WriteAllText(file, bad); Check("import refusé : " + bad, Store.Import(file) == null); }
     File.Delete(file);
+    var nest = Parse("<Category index=\"2\" name=\"Mes sons\"><Sound index=\"1\" url=\"C:\\a.mp3\" title=\"a\"/><Category index=\"3\" name=\"Nuit\"><Sound index=\"1\" url=\"C:\\b.mp3\" title=\"b\"/><Category index=\"4\" name=\"X\"/></Category></Category>", Cat(5, "X"));
+    Check("sous-catégories", string.Join('|', nest.Cats.Select(c => $"{c.Index}{c.Name}<{c.Up}:{c.Sounds.Count}")) == "2Mes sons<:1|3Nuit<Mes sons:1|4Nuit / X<Nuit:0|5X<:0", string.Join('|', nest.Cats.Select(c => $"{c.Index}{c.Name}<{c.Up}:{c.Sounds.Count}")));
+    var nc = new Config(); Sync.Apply(nc, nest); Check("sous-catégorie rattachée", nc.P[1].up == "Mes sons" && nc.P[1].t == 1);
+    nc.P[0].s[0] = ""; Sync.Apply(nc, nest); Check("touche retirée : ne revient pas", nc.P[0].s.All(x => x == ""), string.Join('|', nc.P[0].s));
     var dup = Parse(Cat(2, "X", "1=même", "2=même"), Cat(3, "X"));
     Check("doublons", dup.Cats[0].Sounds[1].Label == "même (2)" && dup.Cats[1].Name == "X (2)");
     var copy = Json.Read<Config>(Json.Write(cfg))!;
@@ -190,7 +202,7 @@ foreach (var f in new[] { "essai1.log", "essai2.log" })
 }
 // ---------- faux Soundpad de 600 sons, avec liste retriée, ajouts et coupure
 {
-    var name = "sk_test_" + Environment.ProcessId; var log = new List<string>(); int shift = 0; NamedPipeServerStream? live = null;
+    var name = "sk_test_" + Environment.ProcessId; var log = new List<string>(); int shift = 0; (int c, int s) picked = default; bool greedy = false; List<(string, List<string>)> undo = new(); NamedPipeServerStream? live = null;
     var board = Enumerable.Range(0, 12).Select(c => ("Cat" + c, Enumerable.Range(0, 50).Select(k => $"é{c}-{k}").ToList())).ToList();
     string Snd(string f, int k) => $"<Sound index=\"{k + 1}\" url=\"C:\\{f}.mp3\" title=\"{f}\"/>";
     string One(int c) => $"<Category index=\"{c + 2}\" name=\"{board[c].Item1}\" icon=\"QUJD\">" + string.Concat(board[c].Item2.Select((_, k) => Snd(board[c].Item2[(k + shift) % board[c].Item2.Count], k))) + "</Category>\n";
@@ -202,6 +214,9 @@ foreach (var f in new[] { "essai1.log", "essai2.log" })
         if (q.StartsWith("GetSoundlist(")) return x + "<Soundlist>" + string.Concat(all.Select(Snd).Where((_, k) => a.Count == 0 || k + 1 == a[0])) + "</Soundlist>\n";
         if (q == "GetSoundFileCount()") return all.Count.ToString(); if (q == "IsTrial()") return "0";
         lock (log) log.Add(q);
+        if (q.StartsWith("DoSelectCategory")) picked.c = a[0] - 2; if (q.StartsWith("DoSelectIndex")) picked.s = a[0] - 1;
+        if (q.StartsWith("DoRemoveSelected")) { undo = board.Select(b => (b.Item1, b.Item2.ToList())).ToList(); var gone = board[picked.c].Item2[picked.s]; if (greedy) board.ForEach(b => b.Item2.Remove(gone)); else board[picked.c].Item2.RemoveAt(picked.s); }
+        if (q == "DoUndo()") { board.Clear(); board.AddRange(undo); }
         var m = Regex.Match(q, @"DoAddCategory\(""(.+)"", -1\)"); if (m.Success) board.Add((m.Groups[1].Value, new()));
         m = Regex.Match(q, @"DoAddSound\(""C:\\(.+)\.mp3"", (\d+), (\d+)\)"); if (m.Success) board[int.Parse(m.Groups[2].Value) - 2].Item2.Insert(int.Parse(m.Groups[3].Value) - 1, m.Groups[1].Value);
         return "R-200";
@@ -237,6 +252,12 @@ foreach (var f in new[] { "essai1.log", "essai2.log" })
     Check("copie dans Soundpad", await Until(() => done != null) && done == true && board[^1].Item1 == "Best of" && board[^1].Item2.SequenceEqual(new[] { "é3-1", "é1-7" }), string.Join(' ', log));
     c1.AddSounds("Cat0", new[] { @"C:\é9-9.mp3", @"C:\é0-0.mp3" });
     Check("ajout sans doublon, visible au retour", await Until(() => got!.Cats[0].Sounds.Count == 51) && got!.Cats[0].Sounds[^1].Label == "é9-9");
+    bool? moved = null; c1.Move("Cat2", "Cat3", @"C:\é2-7.mp3", "é2-7", ok => moved = ok);
+    Check("son déplacé", await Until(() => moved != null) && moved == true && !board[2].Item2.Contains("é2-7") && board[3].Item2.Contains("é2-7") && board[2].Item2.Count == 49, string.Join(' ', log.TakeLast(4)));
+    moved = null; c1.Move("", "Cat4", @"C:\é2-8.mp3", "é2-8", ok => moved = ok);
+    Check("son copié", await Until(() => moved != null) && moved == true && board[2].Item2.Contains("é2-8") && board[4].Item2.Contains("é2-8"));
+    string? said = null; c1.Failed += x => said = x; greedy = true; moved = null; c1.Move("Cat2", "Cat5", @"C:\é2-9.mp3", "é2-9", ok => moved = ok);
+    Check("retrait trop large : annulé et dit", await Until(() => moved != null) && moved == false && board[2].Item2.Contains("é2-9") && board[5].Item2.Contains("é2-9") && said!.Contains("annulé"), said);
     live!.Dispose();
     Check("reconnexion", await Until(() => lost == 1 && links == 2), $"{lost} {links}");
     c1.Dispose();
@@ -246,8 +267,8 @@ return fails == 0 ? 0 : 1;
 
 sealed class Fake : IOutput
 {
-    public string? Played, Selected; public int Plays, Stops, Muted; public bool Forced;
-    public void Show(object m) { }
+    public string? Played, Selected; public int Plays, Stops, Muted; public bool Forced; public string Last = "";
+    public void Show(object m) => Last = m.ToString()!;
     public void Play(Profile p, string l) { Played = p.cat + "/" + l; Plays++; }
     public void StopSounds() => Stops++;
     public void SelectCategory(string c) => Selected = c;

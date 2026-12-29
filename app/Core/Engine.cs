@@ -55,7 +55,7 @@ public sealed class Engine(IOutput output)
     /// <param name="held">Le knob ou la touche est tenu : la validation attend le relâchement.</param>
     public void Notch(int d, bool held, double now)
     {
-        if (list.Count == 0) return;
+        if (list.Count == 0) { output.Show(new { t = "empty" }); return; }
         if (s.inv) d = -d;
         if (now - lastNotch > 300) used = false;
         if (now - lastNotch > s.forget || Math.Sign(acc) == -d) acc = 0;
@@ -94,9 +94,16 @@ public sealed class Engine(IOutput output)
         if (Open && s.rel) Validate();
     }
 
-    public void Click()
+    /// <summary>Appui court. Juste après un choix, c'est presque toujours une validation arrivée trop tard : on l'ignore.</summary>
+    public void Click(double now)
     {
-        if (!Open || s.click == "muet" || s.mode == "press") output.SystemMute();
+        if (!Open)
+        {
+            if (now - lastNotch < s.dwell + 1000) return;
+            if (s.tap == "muet") output.SystemMute();
+            else if (s.tap == "stop") output.StopSounds();
+        }
+        else if (s.click == "muet") output.SystemMute();
         else if (s.click == "annule") Cancel();
         else Validate();
     }
@@ -135,6 +142,13 @@ public sealed class Engine(IOutput output)
         output.Show(new { t = "cancel", sel = Sel, turn });
     }
 
+    /// <summary>Choisit une soundboard depuis la fenêtre.</summary>
+    public void Choose(int id)
+    {
+        int index = list.FindIndex(p => p.id == id);
+        if (index >= 0) Pick(index);
+    }
+
     void Pick(int index)
     {
         int d = index - Sel, n = list.Count;
@@ -148,7 +162,7 @@ public sealed class Engine(IOutput output)
     public void Key(string key)
     {
         var p = Active;
-        if (p == null) return;
+        if (p == null) { output.Show(new { t = "empty" }); return; }
         if (!s.fn.TryGetValue(key, out var action)) { PlayOn(p, key); return; }
         switch (action)
         {
@@ -178,10 +192,12 @@ public sealed class Engine(IOutput output)
         output.Show(new { t = "hit", k = key });
     }
 
+    static bool IsBoard(string action) => action.Length > 1 && action[0] == 'p' && char.IsDigit(action[1]);
+
     /// <summary>Touches à intercepter pour le profil actif.</summary>
     public HashSet<string> BoundKeys()
     {
-        var keys = s.fn.Where(f => f.Value != "none").Select(f => f.Key).ToHashSet();
+        var keys = s.fn.Where(f => f.Value != "none" && !(IsBoard(f.Value) && list.All(p => "p" + p.id != f.Value))).Select(f => f.Key).ToHashSet();
         if (Active is not { } p) return keys;
         for (int k = 1; k <= 9; k++) if (p.s[k - 1] != "" && !s.fn.ContainsKey(k.ToString())) keys.Add(k.ToString());
         foreach (var (k, v) in p.m) if (v != "" && !s.fn.ContainsKey(k)) keys.Add(k);

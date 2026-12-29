@@ -709,6 +709,7 @@ const OVM={
   calm(){acc=0;motion()},
   ok(m){clr();clearTimeout(warmT);acc=0;act=sel=m.act;buildPad();colors();motion();restart(sel$,'ok');if(net){net.pop=.14;netKick()}
     later=setTimeout(()=>{if(S.hide||over&&['flash','always'].includes(S.padMode))showSel(false);ovPad();idle()},tEff()*1.4+130)},
+  empty(){clr();clearTimeout(warmT);showSel(false);pad$.innerHTML='<div class="pin"><div class="tt">Aucune soundboard sur le knob</div><div class="tn">Ajoutes-en une dans SoundKnob.</div></div>';place();show(pad$,true);padT=setTimeout(()=>{padT=0;show(pad$,false);idle()},2200);idle()},
   peek(m){clr();showSel(false);show(pad$,m.on||S.padMode=='always');idle()},
   cancel(m){clr();sel=m.sel;turn=m.turn;acc=0;moveSel();showSel(false);if(S.padMode=='always')show(pad$,true);idle()},
   mode(m){clr();showSel(m.on);if(m.on)later=setTimeout(()=>{showSel(false);if(S.padMode=='always')show(pad$,true);idle()},S.dwell+600);idle()},

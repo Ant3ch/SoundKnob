@@ -93,12 +93,15 @@ public static class Sync
             var v = Follow(p.m[k]);
             if (v == "") p.m.Remove(k); else p.m[k] = v;
         }
+        var known = p.all.Concat(p.urls.Keys).ToHashSet();
+        var knownUrls = p.urls.Values.ToHashSet();
         p.all = c.Sounds.Select(x => x.Label).ToList();
         p.urls = c.Sounds.ToDictionary(x => x.Label, x => x.Url);
         p.sp = c.Icon;
+        p.up = c.Up;
         if (s.keys) TakeKeys(p, c, s);
         p.hk = c.Sounds.Where(x => x.Pad != "").GroupBy(x => x.Label).ToDictionary(g => g.Key, g => g.First().Pad);
-        if (s.fill) Fill(p, s);
+        if (s.fill) Fill(p, s, c.Sounds.Where(x => !known.Contains(x.Label) && !knownUrls.Contains(x.Url)).Select(x => x.Label));
     }
 
     /// <summary>Applique une touche seulement quand elle apparaît ou change dans Soundpad, pour respecter les retouches faites ici.</summary>
@@ -113,9 +116,10 @@ public static class Sync
         }
     }
 
-    static void Fill(Profile p, Settings s)
+    /// <summary>Seuls les nouveaux sons reçoivent une touche d'office : une touche retirée ici ne revient pas toute seule.</summary>
+    static void Fill(Profile p, Settings s, IEnumerable<string> fresh)
     {
-        var free = new Queue<string>(p.all.Where(l => !p.s.Contains(l) && !p.m.ContainsValue(l)));
+        var free = new Queue<string>(fresh.Where(l => !p.s.Contains(l) && !p.m.ContainsValue(l)));
         for (int k = 0; k < 9 && free.Count > 0; k++)
             if (p.s[k] == "" && !s.fn.ContainsKey((k + 1).ToString())) p.s[k] = free.Dequeue();
     }

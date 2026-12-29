@@ -48,6 +48,8 @@ public sealed class Settings
     public bool rel { get; set; } = true;            // valider au relâchement
     public string click { get; set; } = "valide";   // valide | annule | muet
 
+    public string tap { get; set; } = "rien";        // appui court : rien | muet | stop
+
     // touches et sons
     public Dictionary<string, string> fn { get; set; } = new() { ["0"] = "mute", ["."] = "dice", ["+"] = "again" };
     public List<ExtraKey> extra { get; set; } = new();
@@ -84,6 +86,7 @@ public sealed class Profile
     public bool off { get; set; }                    // retiré du knob par l'utilisateur
     // entretenu par la synchro
     public List<string>? own { get; set; }           // soundboard personnalisée : ses fichiers, dans l'ordre
+    public string up { get; set; } = "";             // catégorie parente dans Soundpad
     public bool miss { get; set; }                   // catégorie absente de Soundpad
     public List<string> all { get; set; } = new();
     public Dictionary<string, string> urls { get; set; } = new();

@@ -4,7 +4,7 @@ public enum InputKind { Notch, Click, Release, Mode, Key, Peek }
 public readonly record struct InputEvent(InputKind Kind, int Dir = 0, bool Held = false, string Key = "");
 
 /// <summary>Ce que le fil d'entrée doit savoir ; remplacé d'un bloc à chaque changement.</summary>
-public sealed record InputConfig(string Mode, string HoldCode, string Click, string PadOn, HashSet<string> Bound, HashSet<string> Hidden, bool Peek = false)
+public sealed record InputConfig(string Mode, string HoldCode, string Click, string PadOn, HashSet<string> Bound, HashSet<string> Hidden, bool Peek = false, bool OwnClick = false)
 {
     public static readonly InputConfig Empty = new("press", "ControlRight", "valide", "off", new(), new());
 }
@@ -31,7 +31,7 @@ public sealed class InputLogic(Action<InputEvent> emit)
         "click" => ProfileMode,
         _ => pressed,
     };
-    bool WantClick => Config.Mode is "press" or "click" || Config.Peek || SelectorOpen && Config.Click != "muet";
+    bool WantClick => Config.OwnClick || Config.Mode is "press" or "click" || Config.Peek || SelectorOpen && Config.Click != "muet";
 
     /// <summary>Rapport du clavier MSI : E9 droite, EA gauche, E2 appui, 0 fin.</summary>
     public void OnReport(int usage, double now)
