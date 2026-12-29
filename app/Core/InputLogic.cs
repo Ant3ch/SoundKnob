@@ -1,10 +1,10 @@
 namespace SoundKnob;
 
-public enum InputKind { Notch, Click, Release, Mode, Key }
+public enum InputKind { Notch, Click, Release, Mode, Key, Peek }
 public readonly record struct InputEvent(InputKind Kind, int Dir = 0, bool Held = false, string Key = "");
 
 /// <summary>Ce que le fil d'entrée doit savoir ; remplacé d'un bloc à chaque changement.</summary>
-public sealed record InputConfig(string Mode, string HoldCode, string Click, string PadOn, HashSet<string> Bound, HashSet<string> Hidden)
+public sealed record InputConfig(string Mode, string HoldCode, string Click, string PadOn, HashSet<string> Bound, HashSet<string> Hidden, bool Peek = false)
 {
     public static readonly InputConfig Empty = new("press", "ControlRight", "valide", "off", new(), new());
 }
@@ -12,6 +12,10 @@ public sealed record InputConfig(string Mode, string HoldCode, string Click, str
 /// <summary>Traduit les signaux du knob et du clavier en évènements, et décide ce qui est caché à Windows. Sans appel système.</summary>
 public sealed class InputLogic(Action<InputEvent> emit)
 {
+    /// <summary>Knob gardé appuyé sans tourner : on montre les sons.</summary>
+    public const double PeekMs = 350;
+    double pressedAt;
+    bool peeking;
     readonly KnobGate gate = new();
     readonly HashSet<int> eaten = new(), down = new();
     bool pressed, rotated, lastWasTurn, clickIsOurs, holdDown, holdTurned, ctrl, alt, shift;
@@ -27,7 +31,7 @@ public sealed class InputLogic(Action<InputEvent> emit)
         "click" => ProfileMode,
         _ => pressed,
     };
-    bool WantClick => Config.Mode is "press" or "click" || SelectorOpen && Config.Click != "muet";
+    bool WantClick => Config.Mode is "press" or "click" || Config.Peek || SelectorOpen && Config.Click != "muet";
 
     /// <summary>Rapport du clavier MSI : E9 droite, EA gauche, E2 appui, 0 fin.</summary>
     public void OnReport(int usage, double now)
@@ -38,12 +42,15 @@ public sealed class InputLogic(Action<InputEvent> emit)
                 lastWasTurn = true;
                 if (!Turning) return;
                 gate.OnMsiReport(usage, now);
+                peeking = false;
                 if (pressed) rotated = true;
                 if (holdDown) holdTurned = true;
                 emit(new(InputKind.Notch, usage == 0xE9 ? 1 : -1, Config.Mode == "press" || Config.Mode == "hold"));
                 break;
             case 0xE2:
                 pressed = true;
+                pressedAt = now;
+                peeking = false;
                 rotated = lastWasTurn = false;
                 clickIsOurs = WantClick;
                 if (clickIsOurs) gate.OnMsiReport(usage, now);
@@ -60,12 +67,20 @@ public sealed class InputLogic(Action<InputEvent> emit)
     {
         if (!pressed) return;
         pressed = false;
+        if (peeking) { peeking = false; emit(new(InputKind.Peek)); return; }
         if (Config.Mode == "press" && rotated) emit(new(InputKind.Release));
         else if (clickIsOurs && !rotated)
         {
             if (Config.Mode == "click") { ProfileMode = !ProfileMode; emit(new(InputKind.Mode, ProfileMode ? 1 : 0)); }
             else emit(new(InputKind.Click));
         }
+    }
+
+    public void Tick(double now)
+    {
+        if (!pressed || rotated || peeking || !Config.Peek || !clickIsOurs || SelectorOpen || now - pressedAt < PeekMs) return;
+        peeking = true;
+        emit(new(InputKind.Peek, 1));
     }
 
     /// <summary>Filet de sécurité si le clavier n'a jamais envoyé la fin de l'appui.</summary>

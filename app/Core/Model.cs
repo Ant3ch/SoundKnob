@@ -11,10 +11,10 @@ public sealed class Settings
     public string layout { get; set; } = "band";
     public string pos { get; set; } = "4";
     public string padPos { get; set; } = "4";
-    public string padMode { get; set; } = "flash";
-    public double padTime { get; set; } = 3000;
+    public string padMode { get; set; } = "hold";   // hold | flash | always | never
+    public double padTime { get; set; } = 1500;
     public string accent { get; set; } = "#dc2638";
-    public double size { get; set; } = 130;
+    public double size { get; set; } = 110;
     public double padSize { get; set; } = 120;
     public double op { get; set; } = 86;
     public double r { get; set; } = 50;
@@ -24,7 +24,10 @@ public sealed class Settings
     public string visual { get; set; } = "image";
     public bool nm { get; set; } = true;
     public bool ct { get; set; } = true;
-    public double dim { get; set; } = 20;
+    public double dim { get; set; } = 0;
+    public bool quiet { get; set; }                  // mode discret
+    public string qpos { get; set; } = "1";
+    public double qsize { get; set; } = 100;
     public string where { get; set; } = "jeu";      // jeu | second | deux
 
     // course du knob
@@ -96,6 +99,8 @@ public sealed class Profile
 
 public sealed class Config
 {
+    public const int Current = 2;
+    public int Ver { get; set; }                     // 0 : fichier d'avant la 1.1
     public Settings S { get; set; } = new();
     public List<Profile> P { get; set; } = new();
     public List<string> Seen { get; set; } = new();
@@ -129,7 +134,7 @@ public sealed class Store(string folder)
                 var c = Json.Read<Config>(File.ReadAllText(path));
                 if (c == null) continue;
                 foreach (var p in c.P) if (p.s.Length != 9) p.s = p.s.Concat(Profile.Empty9()).Take(9).ToArray();
-                return c;
+                return Upgrade(c);
             }
             catch (Exception e) when (e is JsonException or IOException)
             {
@@ -137,7 +142,21 @@ public sealed class Store(string folder)
                 try { File.Copy(path, path + ".abime", true); } catch (IOException) { }
             }
         }
-        return new Config();
+        return new Config { Ver = Config.Current };
+    }
+
+    /// <summary>Remplace les anciens réglages de départ par les nouveaux, sans toucher à ceux qui ont été changés.</summary>
+    static Config Upgrade(Config c)
+    {
+        if (c.Ver < 2)
+        {
+            if (c.S.padMode == "flash") c.S.padMode = "hold";
+            if (c.S.padTime == 3000) c.S.padTime = 1500;
+            if (c.S.size == 130) c.S.size = 110;
+            if (c.S.dim == 20) c.S.dim = 0;
+        }
+        c.Ver = Config.Current;
+        return c;
     }
 
     public static void Export(string path, Config c) => File.WriteAllText(path, Json.Write(c));
@@ -153,7 +172,7 @@ public sealed class Store(string folder)
             var c = Json.Read<Config>(text);
             if (c?.S == null || c.P == null || c.P.Any(p => p?.s == null || p.m == null || p.urls == null || p.hk == null)) return null;
             foreach (var p in c.P) p.s = p.s.Concat(Profile.Empty9()).Take(9).ToArray();
-            return c;
+            return Upgrade(c);
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { return null; }
     }

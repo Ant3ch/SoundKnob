@@ -84,6 +84,13 @@ Check("Un geste, trois tours", (r = Spin(s => { s.crans = 2; s.gap = 0; s.burst 
     i.Paused = true; Check("pause pendant la capture", !i.OnKey(0x7C, 0x64, false, true, false, 13)); i.OnKey(0x7C, 0x64, false, false, false, 13); i.Paused = false;
     i.Config = i.Config with { Hidden = new() { "7" } }; ev.Clear();
     Check("touche non cachée : jouée et transmise au jeu", !i.OnKey(0x7C, 0x64, false, true, false, 14) && ev.Count == 1);
+    // revoir les sons en gardant le knob appuyé
+    i.Config = InputConfig.Empty with { Peek = true }; ev.Clear();
+    i.OnReport(0xE2, 4000); i.Tick(4200); Check("appui bref : pas d'aperçu", ev.Count == 0); i.Tick(4400); i.Tick(4500); i.OnReport(0, 4900);
+    Check("appui long : aperçu, sans muet", string.Join(' ', ev.Select(x => x.Kind + "" + x.Dir)) == "Peek1 Peek0", string.Join(' ', ev)); ev.Clear();
+    i.OnReport(0xE2, 4950); i.Tick(5350); i.OnReport(0xE9, 5400); i.OnReport(0, 5405); i.OnReport(0, 5450);
+    Check("aperçu puis rotation", string.Join(' ', ev.Select(x => x.Kind + "" + x.Dir)) == "Peek1 Notch1 Release0", string.Join(' ', ev)); ev.Clear();
+    i.OnReport(0xE2, 5500); i.OnReport(0, 5600); Check("appui court : toujours muet", ev.Count == 1 && ev[0].Kind == InputKind.Click);
     // touche tenue
     i.Config = InputConfig.Empty with { Mode = "hold" }; ev.Clear();
     i.OnReport(0xE9, 5000); Check("sans touche : volume", !Vol(0xAF, true, 5005)); i.OnReport(0, 5010); Vol(0xAF, false, 5012);
@@ -178,7 +185,8 @@ foreach (var f in new[] { "essai1.log", "essai2.log" })
     Check("édition", cfg.P[1].n == "Mon nom" && cfg.P[1].all.Count == 1);
     var dir = Directory.CreateTempSubdirectory("sk").FullName; var st = new Store(dir); st.Save(cfg); cfg.P[1].n = "v2"; st.Save(cfg);
     File.WriteAllText(Path.Combine(dir, "reglages.json"), "{abîmé");
-    Check("fichier abîmé : sauvegarde reprise", st.Load().P[1].n == "Mon nom"); Directory.Delete(dir, true);
+    Check("fichier abîmé : sauvegarde reprise", st.Load().P[1].n == "Mon nom"); File.WriteAllText(Path.Combine(dir, "reglages.json"), "{\"S\":{\"padMode\":\"flash\",\"size\":90,\"dim\":20},\"P\":[]}"); var old = st.Load().S;
+    Check("anciens réglages mis à jour, choix gardés", old.padMode == "hold" && old.size == 90 && old.dim == 0); Directory.Delete(dir, true);
 }
 // ---------- faux Soundpad de 600 sons, avec liste retriée, ajouts et coupure
 {
@@ -247,5 +255,6 @@ sealed class Fake : IOutput
     public void SelectorOpen(bool o) { }
     public void ForceRelease() => Forced = true;
     public void ActiveChanged() { }
+    public void ToggleQuiet() { }
     public static List<Profile> Profiles(int n) => Enumerable.Range(0, n).Select(k => new Profile { id = k, n = "P" + k, cat = "Cat" + k, s = Enumerable.Range(1, 9).Select(q => "son" + q).ToArray() }).ToList();
 }

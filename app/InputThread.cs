@@ -39,7 +39,7 @@ sealed class InputThread : IDisposable
         hook = Native.SetWindowsHookEx(13, proc, Native.GetModuleHandle(null), 0);
         if (hook == IntPtr.Zero) Error = "Écoute du clavier impossible";
         using var timer = new System.Windows.Forms.Timer { Interval = 15 };
-        timer.Tick += (_, _) => { foreach (var (vk, up) in Logic.TakeExpired(clock.Elapsed.TotalMilliseconds)) Native.Press(vk, up); };
+        timer.Tick += (_, _) => { Logic.Tick(clock.Elapsed.TotalMilliseconds); foreach (var (vk, up) in Logic.TakeExpired(clock.Elapsed.TotalMilliseconds)) Native.Press(vk, up); };
         timer.Start();
         // Windows peut retirer un hook sans prévenir, et le dernier installé passe en premier :
         // on le repose souvent, pour rester devant Soundpad et revenir après une veille.

@@ -114,6 +114,9 @@ sealed class App : ApplicationContext, IOutput
         var pause = new ToolStripMenuItem("Pause") { CheckOnClick = true };
         pause.CheckedChanged += (_, _) => { paused = pause.Checked; Configure(); };
         menu.Items.Add(pause);
+        var quiet = new ToolStripMenuItem("Mode discret", null, (_, _) => ToggleQuiet());
+        menu.Items.Add(quiet);
+        menu.Opening += (_, _) => quiet.Checked = cfg.S.quiet;
         menu.Items.Add("Quitter", null, (_, _) => ExitThread());
         tray.Icon = icon;
         tray.Text = "SoundKnob";
@@ -126,7 +129,7 @@ sealed class App : ApplicationContext, IOutput
         input.Report += u => { if (checking) ui.Post(_ => { Journal.Add($"knob {u:X2}"); window?.Send(new { t = "check", k = "knob", u }); }, null); };
         listen.Tick += (_, _) => { if (Volume.Read() is { } v) window?.Send(new { t = "check", k = "vol", v = v.Level, mute = v.Mute }); };
         if (Program.AtStartup) Program.AtStartup = true; // le programme a pu être déplacé
-        Journal.Add($"clavier au knob : {(input.Present ? "présent" : "absent")}, mode {cfg.S.mode}, pavé {cfg.S.padOn}, sortie {cfg.S.@out}");
+        Journal.Add($"logiciel MSI : {(MsiSoftware() is { Length: > 0 } x ? x : "aucun")}, clavier au knob : {(input.Present ? "présent" : "absent")}, mode {cfg.S.mode}, pavé {cfg.S.padOn}, sortie {cfg.S.@out}");
         Publish();
         soundpad.Start();
         if (test != null) test.Start(); else if (!cfg.Done) OpenSettings();
@@ -154,7 +157,7 @@ sealed class App : ApplicationContext, IOutput
             t = "state", cfg.S, P = all.Count > 0 ? all : new() { Nothing }, act = Math.Max(0, all.FindIndex(p => p.id == engine.Active?.id)),
             lib = now.Library.Select(s => new[] { s.Url, s.Label }), trial = now.Trial,
             hot = now.Cats.ToDictionary(c => c.Name, c => c.Sounds.Where(s => s.Hot != "" && s.Pad == "").ToDictionary(s => s.Label, s => s.Hot)),
-            done = cfg.Done, startup = Program.AtStartup, version = Application.ProductVersion.Split('+')[0], knob = input.Present, linked = soundpad.IsLinked, status = input.Error ?? status, screens = Screen.AllScreens.Length,
+            done = cfg.Done, startup = Program.AtStartup, msi = MsiSoftware(), version = Application.ProductVersion.Split('+')[0], knob = input.Present, linked = soundpad.IsLinked, status = input.Error ?? status, screens = Screen.AllScreens.Length,
         });
     }
 
@@ -166,7 +169,17 @@ sealed class App : ApplicationContext, IOutput
 
     void Keys() => input.Logic.Config = paused
         ? InputConfig.Empty with { Mode = "hold", HoldCode = "", Click = "muet" }
-        : new InputConfig(cfg.S.mode, cfg.S.holdC, cfg.S.click, cfg.S.padOn, engine.BoundKeys(), Hidden());
+        : new InputConfig(cfg.S.mode, cfg.S.holdC, cfg.S.click, cfg.S.padOn, engine.BoundKeys(), Hidden(), cfg.S.padMode == "hold");
+
+    /// <summary>Logiciel MSI ouvert ? Il peut redéfinir le knob ; nous ne touchons jamais à l'éclairage, donc rien d'autre ne se croise.</summary>
+    static string MsiSoftware()
+    {
+        var found = "";
+        foreach (var p in Process.GetProcesses())
+            using (p)
+                if (found == "" && new[] { "MSI Center", "MSI.Central", "MSICenter", "Dragon Center", "DragonCenter", "MysticLight", "Mystic Light", "MSI Gaming Gear" }.Any(n => p.ProcessName.StartsWith(n, StringComparison.OrdinalIgnoreCase))) found = p.ProcessName;
+        return found;
+    }
 
     /// <summary>Une touche que Soundpad écoute aussi doit lui être cachée, sinon le son partirait deux fois.</summary>
     HashSet<string> Hidden() => cfg.S.block.Where(b => b.Value).Select(b => b.Key).Concat(cfg.P.Where(p => !p.miss).SelectMany(p => p.hk.Values)).ToHashSet();
@@ -182,6 +195,7 @@ sealed class App : ApplicationContext, IOutput
             case InputKind.Click: engine.Click(); break;
             case InputKind.Mode: engine.ModeToggled(e.Dir == 1); break;
             case InputKind.Key: engine.Key(e.Key); break;
+            case InputKind.Peek: Show(new { t = "peek", on = e.Dir == 1 }); break;
         }
         if (engine.Busy) tick.Start();
         if (e.Kind == InputKind.Notch) window?.Send(new { t = "live", k = "turn" });
@@ -203,6 +217,13 @@ sealed class App : ApplicationContext, IOutput
     void PlaySound(Profile p, string url, string label, bool speakers, bool mic)
     {
         if (p.own != null) soundpad.PlayFile(url, label, speakers, mic); else soundpad.Play(p.cat, url, label, speakers, mic);
+    }
+    public void ToggleQuiet()
+    {
+        cfg.S.quiet = !cfg.S.quiet;
+        Publish();
+        saveSoon.Start();
+        Demo();
     }
     public void StopSounds() => soundpad.Stop();
     public void SelectCategory(string category) { if (category != "") soundpad.Select(category); }
@@ -408,7 +429,7 @@ sealed class App : ApplicationContext, IOutput
     {
         if (engine.Open) return;
         Show(new { t = "turn", sel = engine.Act, dir = 1, turn = engine.Act, acc = 0, held = true });
-        await Task.Delay(2000);
+        await Task.Delay(1400);
         if (!engine.Open) Show(new { t = "cancel", sel = engine.Act, turn = engine.Act });
     }
 

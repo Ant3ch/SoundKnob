@@ -29,6 +29,7 @@ sealed class TestRun(string folder, App app, bool fake)
             for (int k = 0; k < 100 && !(app.Linked && app.Config.P.Count > 0); k++) await Task.Delay(50);
             log.Add($"Soundpad relié : {app.Linked}, {app.Config.P.Count} catégories, sur le knob : {string.Join(", ", app.Config.P.Where(p => !p.off).Select(p => $"{p.n} ({p.t})"))}");
             if (fake) { await Many(log); goto end; }
+            if (Environment.GetEnvironmentVariable("SK_PART") == "b") goto partB;
             var boot = System.Diagnostics.Stopwatch.StartNew();
             while (!app.Overlays[0].Warm && boot.ElapsedMilliseconds < 8000) await Task.Delay(20);
             log.Add($"prêt après {boot.ElapsedMilliseconds} ms");
@@ -54,13 +55,16 @@ sealed class TestRun(string folder, App app, bool fake)
             var times = new List<double>();
             for (int k = 0; k < 5; k++) { times.Add(await Delay()); app.OnInput(new(InputKind.Release)); await Task.Delay(1300); }
             log.Add("délai d'apparition : " + string.Join(", ", times.Select(x => $"{x:F0} ms")));
-            app.Config.S.padMode = "flash"; app.Republish(); await Task.Delay(300);
-            await Turn(); await Task.Delay(450); Shot("a1");
-            app.OnInput(new(InputKind.Release)); await Task.Delay(900); Shot("a2");
-            await Task.Delay(3300); Shot("a3");
+            app.Config.S.padMode = "hold"; app.Republish(); await Task.Delay(300);
+            // le mouvement, image par image, puis l'aperçu en gardant le knob appuyé
+            app.OnInput(new(InputKind.Notch, 1, true)); await Task.Delay(90); Shot("a1");
+            app.OnInput(new(InputKind.Notch, 1, true)); app.OnInput(new(InputKind.Notch, 1, true)); await Task.Delay(35); Shot("a2"); await Task.Delay(400); Shot("a3");
+            app.OnInput(new(InputKind.Release)); await Task.Delay(1000); Shot("a4"); log.Add($"après le choix, écran libre : {!app.Overlays[0].OnScreen}");
+            app.OnInput(new(InputKind.Peek, 1)); await Task.Delay(400); Shot("a5"); app.OnInput(new(InputKind.Peek)); await Task.Delay(700); log.Add($"après l'aperçu, écran libre : {!app.Overlays[0].OnScreen}");
+            app.Config.S.quiet = true; app.Republish(); await Task.Delay(900); await Turn(); await Task.Delay(350); Shot("a6"); app.OnInput(new(InputKind.Release)); await Task.Delay(700); app.Config.S.quiet = false; app.Republish(); await Task.Delay(900);
             log.Add($"profil actif : {app.Engine.Active?.n}, affichage caché ensuite : {!app.Overlays[0].OnScreen}, focus gardé : {front == Native.GetForegroundWindow()}");
-            int n = 4;
-            foreach (var (style, layout) in new[] { ("rythme", "band"), ("oblique", "band"), ("machine", "band"), ("gommettes", "band"), ("vitre", "wheel"), ("vitre", "list"), ("vitre", "caro"), ("vitre", "mini"), ("oblique", "wheel") })
+            int n = 7;
+            foreach (var (style, layout) in new[] { ("rythme", "band"), ("oblique", "band"), ("machine", "band"), ("gommettes", "band"), ("vitre", "wheel"), ("vitre", "list"), ("vitre", "caro"), ("rythme", "wheel"), ("oblique", "wheel") })
             {
                 (app.Config.S.style, app.Config.S.layout) = (style, layout); app.Republish(); await Task.Delay(1000);
                 await Turn(); await Task.Delay(400); Shot("a" + n++);
@@ -69,6 +73,8 @@ sealed class TestRun(string folder, App app, bool fake)
             log.Add("erreurs affichage : " + await app.Overlays[0].Run("JSON.stringify(window.__err||[])"));
             (app.Config.S.style, app.Config.S.layout) = ("vitre", "band"); app.Republish();
             back.Hide();
+            if (Environment.GetEnvironmentVariable("SK_PART") == "a") goto end;
+            partB:
             // Vraie touche, sans effet dans les autres logiciels : F13 = profil suivant.
             app.Config.S.fn["F13"] = "next"; app.Config.S.block["F13"] = true; app.Republish();
             var was = app.Engine.Act;
@@ -83,14 +89,14 @@ sealed class TestRun(string folder, App app, bool fake)
                 "document.body.click();document.querySelector('[data-cap=\"1\"]').click()",
                 "document.dispatchEvent(new KeyboardEvent('keydown',{code:'Numpad8',key:'8',bubbles:true}))",
                 "document.querySelector('[data-view=regl]').click()",
-                "document.querySelectorAll('details').forEach(d=>d.open=true)",
+                "document.querySelector('[data-pg=ecran]').click()", "document.querySelector('[data-step=\"1\"]').click()", "document.querySelector('[data-pg=pave]').click()", "document.querySelector('[data-pg=app]').click()",
             })
             {
                 await w.Run(js); await Task.Delay(450);
                 using var f = File.Create(Path.Combine(folder, $"b{n++}.png"));
                 await w.Snapshot(f);
             }
-            await w.Run("let r=document.querySelector('[data-s=crans]');r.value=7;r.dispatchEvent(new Event('input',{bubbles:true}));let q=document.querySelector('[data-s=ease]');q.value='ressort';q.dispatchEvent(new Event('change',{bubbles:true}))");
+            await w.Run("document.querySelector('[data-pg=knob]').click();let r=document.querySelector('[data-s=crans]');r.value=7;r.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('[data-pg=ecran]').click();let q=document.querySelector('[data-s=ease]');q.value='ressort';q.dispatchEvent(new Event('change',{bubbles:true}))");
             await Task.Delay(1000);
             var disk = new Store(app.DataFolder).Load();
             log.Add($"réglages enregistrés : animation {disk.S.ease}, course {disk.S.crans}, touche 8 : {disk.P[0].s[7]}, accueil fini : {disk.Done}, profils {string.Join(", ", disk.P.Select(p => p.cat + (p.miss ? " PERDU" : "")))}");

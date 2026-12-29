@@ -11,6 +11,7 @@ public interface IOutput
     void SelectorOpen(bool open);
     void ForceRelease();
     void ActiveChanged();
+    void ToggleQuiet();
 }
 
 /// <summary>Course du knob, validation et rôle des touches. Le temps est fourni par l'appelant.</summary>
@@ -157,6 +158,7 @@ public sealed class Engine(IOutput output)
                 var keys = "123456789".Select(c => c.ToString()).Where(k => !s.fn.ContainsKey(k) && !string.IsNullOrEmpty(p.SoundOn(k))).ToList();
                 if (keys.Count > 0) PlayOn(p, keys[random.Next(keys.Count)]);
                 break;
+            case "quiet": output.ToggleQuiet(); return;
             case "next": Pick((Sel + 1) % list.Count); break;
             case "prev": Pick((Sel + list.Count - 1) % list.Count); break;
             case var a when a.Length > 1 && a[0] == 'p' && int.TryParse(a[1..], out var id):

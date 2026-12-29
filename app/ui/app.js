@@ -12,11 +12,11 @@ function save(){if(!S)return;clearTimeout(saveT);saveT=setTimeout(()=>{saveT=0;p
 /* seulement ce qui se modifie ici : les listes de sons viennent de Soundpad */
 const push=()=>post({t:'save',S,P:P.map(({id,n,i,c,cat,s,m,x,y,z,as,img,off,own})=>({id,n,i,c,cat,s,m,x,y,z,as,img,off,own}))});
 const knob=()=>P.filter(q=>!q.off);
-function preview(){const f=$('#screen iframe'),k=knob();if(S&&f.contentWindow)f.contentWindow.postMessage({t:'state',S,P:k.length?k:P.slice(0,1),act:Math.max(0,k.indexOf(p())),demo},location.origin)}
+function preview(){pt=0;const f=$('#screen iframe'),k=knob();if(S&&f.contentWindow)f.contentWindow.postMessage({t:'state',S,P:k.length?k:P.slice(0,1),act:Math.max(0,k.indexOf(p())),demo},location.origin)}
 
 /* ── touches ── */
 const PAD=['/','*','-','7','8','9','+','4','5','6','1','2','3','e','0','.'],num=k=>/^[1-9]$/.test(k);
-const ACT={mute:'Tout couper',dice:'Au hasard',again:'Rejouer',hide:'Masquer le pavé',show:'Montrer le pavé',next:'Soundboard suivante',prev:'Soundboard précédente',none:'Rien'};
+const ACT={mute:'Tout couper',dice:'Au hasard',again:'Rejouer',hide:'Masquer le pavé',show:'Montrer le pavé',next:'Soundboard suivante',prev:'Soundboard précédente',quiet:'Mode discret',none:'Rien'};
 const actName=f=>ACT[f]||'Aller à '+((P.find(q=>'p'+q.id==f)||{}).n||'?');
 const keyName=k=>{const x=S.extra.find(q=>q.id==k);return x?x.l:k=='e'?'Entrée':k=='-'?'−':k};
 const sound=(q,k)=>(num(k)?q.s[k-1]:(q.m||{})[k])||'';
@@ -31,7 +31,7 @@ function assign(k,l){
   put(q,k,l);save();sons();if(was&&was!='none')toast(`La touche ${keyName(k)} ne fait plus « ${actName(was)} ».`)}
 
 /* ── vue Sons ── */
-const thumb=q=>`<span class="th" style="background-color:${q.sp&&!q.img?'#e6e8eb':`color-mix(in srgb,${q.c} 58%,#17181b)`};${q.img?`background-image:url('${q.img}');background-size:${(q.as>=1?q.as:1)*q.z}% ${(q.as>=1?1:1/q.as)*q.z}%;background-position:${q.x}% ${q.y}%`:''}">${q.img?'':q.sp?`<img alt="" src="data:image/png;base64,${q.sp}">`:svg(q.i)}</span>`;
+const thumb=q=>`<span class="th ${q.sp&&!q.img?'sp':''}" style="${q.sp&&!q.img?'':`background-color:color-mix(in srgb,${q.c} 58%,#17181b);`}${q.img?`background-image:url('${q.img}');background-size:${(q.as>=1?q.as:1)*q.z}% ${(q.as>=1?1:1/q.as)*q.z}%;background-position:${q.x}% ${q.y}%`:''}">${q.img?'':q.sp?`<img alt="" src="data:image/png;base64,${q.sp}">`:svg(q.i)}</span>`;
 const tip=t=>`<button class="i" data-tip="${esc(t)}" aria-label="${esc(t)}"></button>`;
 const SIDE=12;let catFind='';
 function cats(){
@@ -67,7 +67,7 @@ function pad(){
 function sons(){cats();list();pad()}
 
 /* ── vue Réglages ── */
-const RG={crans:[1,24,1,v=>v+(v>1?' crans':' cran')],size:[50,180,5,v=>v+' %'],padSize:[50,170,5,v=>v+' %'],op:[40,100,1,v=>v+' %'],r:[0,100,5,v=>v+' %'],t:[0,500,10,v=>v?v+' ms':'Aucune'],dwell:[200,2000,50,v=>(v/1000).toFixed(1).replace('.',',')+' s'],padTime:[500,10000,500,v=>(v/1000).toFixed(1).replace('.',',')+' s'],dim:[0,70,5,v=>v+' %'],gap:[0,600,20,v=>v+' ms'],forget:[200,2000,100,v=>(v/1000).toFixed(1).replace('.',',')+' s']};
+const RG={crans:[1,24,1,v=>v+(v>1?' crans':' cran')],size:[50,180,5,v=>v+' %'],qsize:[50,160,5,v=>v+' %'],padSize:[50,170,5,v=>v+' %'],op:[40,100,1,v=>v+' %'],r:[0,100,5,v=>v+' %'],t:[0,500,10,v=>v?v+' ms':'Aucune'],dwell:[200,2000,50,v=>(v/1000).toFixed(1).replace('.',',')+' s'],padTime:[300,6000,100,v=>(v/1000).toFixed(1).replace('.',',')+' s'],dim:[0,70,5,v=>v+' %'],gap:[0,600,20,v=>v+' ms'],forget:[200,2000,100,v=>(v/1000).toFixed(1).replace('.',',')+' s']};
 const row=(l,c,t)=>`<div class="row"><span class="lb">${l}${t?tip(t):''}</span>${c}</div>`;
 const rg=k=>`<span class="rg"><input type="range" data-s="${k}" min="${RG[k][0]}" max="${RG[k][1]}" step="${RG[k][2]}" value="${S[k]}" aria-label="${k}"><output>${RG[k][3](S[k])}</output></span>`;
 const ck=k=>`<input type="checkbox" data-s="${k}" ${S[k]?'checked':''}>`;
@@ -77,38 +77,61 @@ const MODES=[['press','Appuyer et tourner'],['always','Tourner simplement'],['ho
 const PADON=[['off','Quand Verr Num est éteint'],['on','Quand Verr Num est allumé'],['always','Toujours'],['never','Jamais']];
 const MODET={press:'Tourner sans appuyer règle le volume. Un appui court coupe le son.',always:'Le knob ne règle plus le volume.',hold:'Sans la touche, le knob règle le volume.',click:'Un clic passe du volume aux soundboards, un autre revient.'};
 const COL=['#dc2638','#ff6a2b','#3fb950','#3d8bff','#ff5fa2'];
-const more=(id,h)=>`<details data-d="${id}" ${open[id]?'open':''}><summary>Plus d’options</summary>${h}</details>`,open={};
-function regl(){
-  const y=$('#form').scrollTop,free=S.accent!='profil'&&!COL.includes(S.accent);
-  $('#form').innerHTML=`<h3>Knob</h3>
-  ${row('Changer de soundboard',se('mode',MODES),MODET[S.mode])}
+const PAGES=[['knob','Knob'],['ecran','Affichage'],['pave','Pavé'],['sons','Sons'],['app','Application']];
+let pg='knob';
+const FORMATS=[['band','Bandeau'],['caro','Grande image'],['wheel','Cadran'],['list','Liste'],['mini','Une ligne'],['none','Rien']];
+const PG={
+knob:()=>`${row('Changer de soundboard',se('mode',MODES),MODET[S.mode])}
   ${S.mode=='hold'?row('Touche à tenir',`<button class="btn" data-hold>${cap&&cap.hold?'Appuie sur une touche':esc(S.hold)}</button>`):''}
-  ${row('Sensibilité',rg('crans'),'Nombre de crans du knob pour passer à la soundboard suivante.')}
-  ${more('knob',`${row('Une seule par geste',ck('burst'),'Même en faisant plusieurs tours d’affilée.')}
-   ${['press','hold'].includes(S.mode)?row('Choisir au relâchement',ck('rel')):''}${row('Choisir après une pause de',rg('dwell'))}
-   ${['hold','always'].includes(S.mode)?row('Clic pendant le choix',se('click',[['valide','Valider'],['annule','Annuler'],['muet','Couper le son']])):''}
-   ${row('Temps mini entre deux',rg('gap'))}${row('Oublier un geste incomplet après',rg('forget'))}${row('Revenir au début après la dernière',ck('loop'))}${row('Inverser le sens',ck('inv'))}`)}
-  <h3>Sons</h3>
-  ${row('Jouer les sons dans',se('out',[['both','Casque et micro'],['speakers','Casque seulement'],['mic','Micro seulement']]),'Avec le micro, tes amis entendent les sons.')}
-  ${row('Le pavé joue les sons',se('padOn',PADON))}
-  ${more('sons',`${row('Reprendre les touches de Soundpad',ck('keys'),'Une touche du pavé réglée dans Soundpad est reprise ici.')}${row('Remplir les touches vides',ck('fill'),'Les nouveaux sons prennent les touches 1 à 9 encore libres.')}${row('Mettre les nouvelles catégories sur le knob',ck('autoKnob'))}${row('Suivre la soundboard dans Soundpad',ck('follow'))}`)}
-  <h3>À l’écran</h3>
+  ${row('Sensibilité',rg('crans'),'Nombre de crans pour passer à la soundboard suivante.')}
+  ${row('Une seule par geste',ck('burst'),'Même en faisant plusieurs tours d’affilée.')}
+  ${row('Temps mini entre deux',rg('gap'))}
+  ${['press','hold'].includes(S.mode)?row('Choisir au relâchement',ck('rel')):''}
+  ${row('Choisir après une pause de',rg('dwell'))}
+  ${['hold','always'].includes(S.mode)?row('Clic pendant le choix',se('click',[['valide','Valider'],['annule','Annuler'],['muet','Couper le son']])):''}
+  ${row('Oublier un geste incomplet après',rg('forget'))}
+  ${row('Revenir au début après la dernière',ck('loop'))}${row('Inverser le sens',ck('inv'))}`,
+ecran:()=>`${row('Mode discret',ck('quiet'),'Une seule petite ligne à l’écran. Tes autres réglages sont gardés pour plus tard.')}
+  ${S.quiet?`${row('Position',ps('qpos'))}${row('Taille',rg('qsize'))}`:`
+  ${row('Format',se('layout',FORMATS))}
   ${row('Style',se('style',[['vitre','Vitre'],['rythme','Rythme'],['oblique','Oblique'],['machine','Machine'],['gommettes','Gommettes']]))}
-  ${row('Format',se('layout',[['band','Bandeau'],['caro','Grande image'],['wheel','Roue'],['list','Liste'],['mini','Discret'],['none','Rien']]))}
-  ${row('Couleur',`<span class="sw">${COL.map(c=>`<button data-acc="${c}" style="--k:${c}" aria-pressed="${S.accent==c}" aria-label="${c}"></button>`).join('')}<label class="${free?'on':''}" data-tip="Autre couleur"><input type="color" data-free value="${free?S.accent:'#dc2638'}" aria-label="Autre couleur"></label></span>`)}
-  ${row('Taille',rg('size'))}${row('Position',ps('pos'))}
+  ${row('Position',ps('pos'))}${row('Taille',rg('size'))}
+  ${row('Assombrir le jeu',rg('dim'))}`}
   ${LINK.screens>1?row('Écran',se('where',[['jeu','Celui du jeu'],['second','L’autre écran'],['deux','Les deux']]),'L’autre écran reste visible quand un jeu est en plein écran exclusif.'):''}
-  ${more('ecran',`${row('Disparaître après le choix',ck('hide'))}${row('Couleur de la soundboard',`<input type="checkbox" data-pc ${S.accent=='profil'?'checked':''}>`,'La couleur change avec la soundboard.')}${row('Image',se('visual',[['image','Image'],['icone','Icône simple']]))}${row('Nom',ck('nm'))}${row('Nombre de sons',ck('ct'))}${row('Opacité',rg('op'))}${row('Arrondi',rg('r'))}${row('Assombrir le jeu',rg('dim'))}${row('Animation',se('ease',[['glisse','Glisse'],['ressort','Ressort'],['impact','Impact'],['fondu','Fondu']]))}${row('Durée de l’animation',rg('t'))}`)}
-  <h3>Pavé à l’écran</h3>
-  ${row('Afficher',se('padMode',[['flash','Après le choix'],['always','Toujours'],['never','Jamais']]))}
-  ${S.padMode=='never'?'':more('pad',`${S.padMode=='flash'?row('Pendant',rg('padTime')):''}${row('Taille',rg('padSize'))}${row('Position',ps('padPos'))}`)}
-  <h3>Application</h3>
-  ${row('Lancer avec Windows',`<input type="checkbox" data-startup ${LINK.startup?'checked':''}>`)}
-  ${row('Version',`<span class="mut">${esc(LINK.version||'')}</span>`)}
-  <div class="foot"><button class="btn" data-do="check">Vérifier le clavier</button><button class="btn" data-do="export">Exporter</button><button class="btn" data-do="import">Importer</button><button class="btn" data-do="hello">Revoir l’accueil</button><button class="btn" data-do="reset">Tout réinitialiser</button></div>`;
-  $('#form').scrollTop=y}
-const PADK=['padMode','padTime','padSize','padPos'],REDO=['mode','padMode'];
-function set(k,v){S[k]=v;demo=PADK.includes(k)&&S.padMode!='never'?'pad':'sel';save();if(REDO.includes(k)||k=='accent')regl()}
+  <h3>Apparence</h3>
+  ${row('Couleur',colors())}
+  ${row('Couleur de la soundboard',`<input type="checkbox" data-pc ${S.accent=='profil'?'checked':''}>`,'La couleur change avec la soundboard.')}
+  ${row('Image',se('visual',[['image','Image'],['icone','Icône simple']]))}${row('Nom',ck('nm'))}${row('Nombre de sons',ck('ct'))}
+  ${row('Opacité',rg('op'))}${row('Arrondi',rg('r'))}
+  <h3>Animation</h3>
+  ${row('Mouvement',se('ease',[['glisse','Souple'],['ressort','Ressort'],['impact','Net'],['fondu','Aucun']]))}${row('Durée',rg('t'))}
+  ${row('Suivre chaque cran',ck('lean'),'Le sélecteur commence à bouger avant d’atteindre la soundboard suivante.')}${row('Disparaître après le choix',ck('hide'))}`,
+pave:()=>`${row('Montrer le pavé à l’écran',se('padMode',[['hold','En gardant le knob appuyé'],['flash','Après chaque changement'],['always','Toujours'],['never','Jamais']]),'Le pavé affiche les sons de la soundboard. Garde le knob appuyé sans tourner pour le revoir.')}
+  ${S.padMode=='flash'?row('Pendant',rg('padTime')):''}
+  ${row('Position',ps('padPos'))}${row('Taille',rg('padSize'))}
+  <h3>Touches</h3>
+  ${row('Le pavé joue les sons',se('padOn',PADON))}`,
+sons:()=>`${row('Jouer les sons dans',se('out',[['both','Casque et micro'],['speakers','Casque seulement'],['mic','Micro seulement']]),'Avec le micro, tes amis entendent les sons.')}
+  <h3>Synchronisation avec Soundpad</h3>
+  ${row('Reprendre les touches du pavé',ck('keys'),'Une touche du pavé réglée dans Soundpad est reprise ici.')}
+  ${row('Remplir les touches vides',ck('fill'),'Les nouveaux sons prennent les touches 1 à 9 encore libres.')}
+  ${row('Nouvelles catégories sur le knob',ck('autoKnob'))}
+  ${row('Suivre la soundboard dans Soundpad',ck('follow'))}`,
+app:()=>`${row('Lancer avec Windows',`<input type="checkbox" data-startup ${LINK.startup?'checked':''}>`)}
+  ${row('Logiciel MSI',`<span class="mut">${LINK.msi?'Ouvert':'Non détecté'}</span>`,'SoundKnob ne touche pas à l’éclairage. Si tu changes le rôle du knob dans le logiciel MSI, il ne marchera plus ici.')}
+  ${row('Clavier',`<button class="btn" data-do="check">Vérifier</button>`)}
+  ${row('Réglages',`<span class="btns"><button class="btn" data-do="export">Exporter</button><button class="btn" data-do="import">Importer</button></span>`,'Tout est gardé, sauf les fichiers audio.')}
+  ${row('Accueil',`<button class="btn" data-do="hello">Revoir</button>`)}
+  ${row('Tout remettre à zéro',`<button class="btn" data-do="reset">Réinitialiser</button>`)}
+  ${row('Version',`<span class="mut">${esc(LINK.version||'')}</span>`)}`};
+const colors=()=>{const free=S.accent!='profil'&&!COL.includes(S.accent);return`<span class="sw">${COL.map(c=>`<button data-acc="${c}" style="--k:${c}" aria-pressed="${S.accent==c}" aria-label="${c}"></button>`).join('')}<label class="${free?'on':''}" data-tip="Autre couleur"><input type="color" data-free value="${free?S.accent:'#dc2638'}" aria-label="Autre couleur"></label></span>`};
+function regl(){
+  const y=$('#form').scrollTop,see=pg=='ecran'||pg=='pave';
+  $('#menu').innerHTML=PAGES.map(([k,t])=>`<button data-pg="${k}" aria-current="${k==pg}">${t}</button>`).join('');
+  $('#form').innerHTML=`<h2>${PAGES.find(x=>x[0]==pg)[1]}</h2>${PG[pg]()}`;$('#form').scrollTop=y;
+  $('#regl').classList.toggle('solo',!see);$('#regl aside').hidden=!see}
+const REDO=['mode','padMode','quiet'];
+function set(k,v){S[k]=v;demo=pg=='pave'&&S.padMode!='never'?'pad':'sel';save();if(REDO.includes(k)||k=='accent')regl()}
 
 /* ── accueil ── */
 let hf='';const hRows=()=>P.filter(q=>q.n.toLowerCase().includes(hf.toLowerCase())).map(q=>`<label><input type="checkbox" data-h="${q.id}" ${q.off?'':'checked'}>${thumb(q)}<span class="n">${esc(q.n)}</span><span class="mut">${q.t}</span></label>`).join('')||'<div class="empty">Rien trouvé.</div>';
@@ -209,6 +232,8 @@ document.addEventListener('click',e=>{
   if(!pop.hidden&&!pop.contains(e.target)){const same=b&&b.dataset.k&&b.dataset.k==pop.dataset.k;closePop();if(same)return}
   if(!b){if(cap)capture(null);return}
   const d=b.dataset,q=p();
+  if(d.pg){pg=d.pg;demo=pg=='pave'&&S.padMode!='never'?'pad':'sel';$('#form').scrollTop=0;if(cap)capture(null);else regl();return preview()}
+  if(d.step)return spin(+d.step);
   if(d.view){if(cap)capture(null);show(d.view)}
   else if(d.side){const q=P[d.side];move(q,!q.off)}
   else if(d.out){const l=q.all[d.out],u=q.urls[l];q.own=q.own.filter(x=>x!=u);save()}
@@ -244,7 +269,10 @@ document.addEventListener('click',e=>{
   else if(d.do=='back')go(step-(step==2&&P.length<2?2:1));
   else if(d.do=='next')go(step<3?step+(step==0&&P.length<2?2:1):-1);
   else if(d.do=='reset'){if(d.sure){clearTimeout(saveT);saveT=0;post({t:'reset'})}else{d.sure=1;b.textContent='Confirmer la réinitialisation'}}});
-document.addEventListener('toggle',e=>{if(e.target.dataset&&e.target.dataset.d)open[e.target.dataset.d]=e.target.open},true);
+/* l'aperçu tourne comme le vrai : flèches ou molette */
+let pt=0,ps_=0;const say2=m=>$('#screen iframe').contentWindow.postMessage(m,location.origin);
+function spin(d){const k=knob(),n=k.length;if(!n)return;if(demo!='sel'){demo='sel';preview()}pt+=d;ps_=((Math.max(0,k.indexOf(p()))+pt)%n+n)%n;say2({t:'turn',sel:ps_,dir:d,turn:Math.max(0,k.indexOf(p()))+pt,acc:0,held:true})}
+$('#screen').addEventListener('wheel',e=>{e.preventDefault();spin(Math.sign(e.deltaY||e.deltaX))},{passive:false});
 document.addEventListener('contextmenu',e=>{const c=e.target.closest('[data-cat]'),r=e.target.closest('.snd');e.preventDefault();if(c){cur=+c.dataset.cat;sons();boardMenu($(`[data-cat="${cur}"]`))}else if(r)capture({l:p().all[r.dataset.l]})});
 document.addEventListener('dblclick',e=>{const r=e.target.closest('.snd');if(r&&!e.target.closest('button'))post({t:'listen',id:p().id,label:p().all[r.dataset.l]})});
 document.addEventListener('input',e=>{const t=e.target,d=t.dataset;
@@ -287,7 +315,7 @@ document.addEventListener('dragend',()=>{drag=dragCat=null;clean()});
 /* ── messages ── */
 addEventListener('message',e=>{if(e.source==$('#screen iframe').contentWindow&&e.data&&e.data.t=='ready')preview()});
 const IN={
-  state(m){LINK={linked:m.linked,screens:m.screens,knob:m.knob,startup:m.startup,version:m.version};HOT=m.hot||{};LIB=m.lib||[];TRIAL=m.trial;link();
+  state(m){LINK={linked:m.linked,screens:m.screens,knob:m.knob,startup:m.startup,msi:m.msi,version:m.version};HOT=m.hot||{};LIB=m.lib||[];TRIAL=m.trial;link();
     if(saveT){clearTimeout(saveT);saveT=0;push();return post({t:'refresh'})}
     const first=!S,id=P[cur]&&P[cur].id;S=m.S;P=m.P;active=m.act<0?0:m.act;const i=P.findIndex(q=>q.id==id);cur=i<0?active:i;
     if(first&&!m.done)step=0;
