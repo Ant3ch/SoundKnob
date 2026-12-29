@@ -1,0 +1,145 @@
+namespace SoundKnob;
+
+/// <summary>Aligne les profils sur les catégories de Soundpad sans perdre les réglages.</summary>
+public static class Sync
+{
+    static readonly string[] Icons = { "star", "face", "cup", "rain", "paw", "ghost", "note", "talk" };
+    static readonly string[] Colors = { "#f2c21a", "#ff7a33", "#38c172", "#4a9dff", "#16bfae", "#a27bff", "#ff66a8", "#f04a42" };
+
+    /// <summary>Au-delà, rien n'est mis d'office sur le knob : l'accueil fait choisir.</summary>
+    public const int FirstImport = 8;
+
+    public static void Apply(Config cfg, Snapshot now)
+    {
+        var cats = now.Cats;
+        bool first = cfg.Seen.Count == 0;
+        bool hadKeys = cfg.P.Any(p => p.hk.Count > 0);
+        FollowRenames(cfg, cats);
+        foreach (var p in cfg.P)
+        {
+            var c = p.own != null ? Custom(p, now.Library) : cats.FirstOrDefault(x => x.Name == p.cat);
+            p.miss = c == null;
+            if (c != null) Update(p, c, cfg.S);
+        }
+        foreach (var c in cats)
+        {
+            if (cfg.Seen.Contains(c.Name)) continue;
+            cfg.Seen.Add(c.Name);
+            if (cfg.P.Any(p => p.cat == c.Name)) continue;
+            int id = cfg.NextId++;
+            var made = new Profile { id = id, n = c.Name, cat = c.Name, i = Icons[id % 8], c = Colors[id % 8], off = first ? cats.Count > FirstImport : !cfg.S.autoKnob };
+            Update(made, c, cfg.S);
+            cfg.P.Add(made);
+        }
+        // Ses touches du pavé marchent Verr Num allumé dans Soundpad : au départ, on garde cette habitude.
+        if (!cfg.Done && !hadKeys && cfg.S.padOn == "off" && cfg.P.Any(p => p.hk.Count > 0)) cfg.S.padOn = "on";
+    }
+
+    static Category Custom(Profile p, IReadOnlyList<Sound> library)
+    {
+        var byUrl = library.GroupBy(s => s.Url).ToDictionary(g => g.Key, g => g.First());
+        // Réglages venus d'un autre PC : les dossiers changent, pas le nom des fichiers.
+        var byName = library.GroupBy(s => Path.GetFileName(s.Url), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        if (library.Count > 0) p.own = p.own!.Select(u => !byUrl.ContainsKey(u) && byName.TryGetValue(Path.GetFileName(u), out var s) ? s.Url : u).Distinct().ToList();
+        return new Category(0, p.n, p.own!.Where(byUrl.ContainsKey).Select(u => byUrl[u]).ToList());
+    }
+
+    public static Profile Create(Config cfg, string name, List<string> urls)
+    {
+        var used = cfg.P.Select(p => p.n).Concat(cfg.Seen).ToHashSet();
+        int id = cfg.NextId++;
+        name = Category.Unique(name.Replace("\"", "").Trim() is { Length: > 0 } n ? n : "Ma soundboard", used);
+        var made = new Profile { id = id, n = name, own = urls, i = Icons[id % 8], c = Colors[id % 8] };
+        cfg.P.Insert(cfg.P.FindLastIndex(p => !p.off) + 1, made);
+        return made;
+    }
+
+    /// <summary>La soundboard personnalisée existe maintenant dans Soundpad : elle suit sa catégorie.</summary>
+    public static void Link(Config cfg, Profile p)
+    {
+        (p.cat, p.own) = (p.n, null);
+        if (!cfg.Seen.Contains(p.cat)) cfg.Seen.Add(p.cat);
+    }
+
+    /// <summary>Une catégorie disparue et une nouvelle qui contient surtout les mêmes fichiers : c'est un renommage.</summary>
+    static void FollowRenames(Config cfg, IReadOnlyList<Category> cats)
+    {
+        foreach (var p in cfg.P.Where(p => p.own == null && p.urls.Count > 0 && cats.All(c => c.Name != p.cat)).ToList())
+        {
+            var match = cats.Where(c => !cfg.Seen.Contains(c.Name) && cfg.P.All(q => q.cat != c.Name))
+                .Select(c => (c, common: c.Sounds.Count(s => p.urls.ContainsValue(s.Url))))
+                .Where(x => x.common * 2 > Math.Max(p.urls.Count, x.c.Sounds.Count))
+                .OrderByDescending(x => x.common).FirstOrDefault().c;
+            if (match == null) continue;
+            cfg.Seen.Remove(p.cat);
+            cfg.Seen.Add(match.Name);
+            if (p.n == p.cat) p.n = match.Name;
+            p.cat = match.Name;
+        }
+    }
+
+    public static void Update(Profile p, Category c, Settings s)
+    {
+        var labels = c.Sounds.Select(x => x.Label).ToHashSet();
+        // Son renommé dans Soundpad : la touche suit le fichier.
+        string Follow(string label)
+        {
+            if (label == "" || labels.Contains(label)) return label;
+            return p.urls.TryGetValue(label, out var url) ? c.Sounds.FirstOrDefault(x => x.Url == url)?.Label ?? "" : "";
+        }
+        p.s = p.s.Select(Follow).ToArray();
+        foreach (var k in p.m.Keys.ToList())
+        {
+            var v = Follow(p.m[k]);
+            if (v == "") p.m.Remove(k); else p.m[k] = v;
+        }
+        p.all = c.Sounds.Select(x => x.Label).ToList();
+        p.urls = c.Sounds.ToDictionary(x => x.Label, x => x.Url);
+        p.sp = c.Icon;
+        if (s.keys) TakeKeys(p, c, s);
+        p.hk = c.Sounds.Where(x => x.Pad != "").GroupBy(x => x.Label).ToDictionary(g => g.Key, g => g.First().Pad);
+        if (s.fill) Fill(p, s);
+    }
+
+    /// <summary>Applique une touche seulement quand elle apparaît ou change dans Soundpad, pour respecter les retouches faites ici.</summary>
+    static void TakeKeys(Profile p, Category c, Settings s)
+    {
+        foreach (var x in c.Sounds.Where(x => x.Pad != "" && p.hk.GetValueOrDefault(x.Label) != x.Pad))
+        {
+            for (int k = 0; k < 9; k++) if (p.s[k] == x.Label) p.s[k] = "";
+            foreach (var k in p.m.Where(e => e.Value == x.Label).Select(e => e.Key).ToList()) p.m.Remove(k);
+            s.fn.Remove(x.Pad);
+            if (x.Pad[0] is >= '1' and <= '9') p.s[x.Pad[0] - '1'] = x.Label; else p.m[x.Pad] = x.Label;
+        }
+    }
+
+    static void Fill(Profile p, Settings s)
+    {
+        var free = new Queue<string>(p.all.Where(l => !p.s.Contains(l) && !p.m.ContainsValue(l)));
+        for (int k = 0; k < 9 && free.Count > 0; k++)
+            if (p.s[k] == "" && !s.fn.ContainsKey((k + 1).ToString())) p.s[k] = free.Dequeue();
+    }
+
+    /// <summary>Reprend ce que l'interface a le droit de modifier ; la synchro garde la main sur le reste.</summary>
+    public static void Accept(Config cfg, Settings s, List<Profile> edited, Snapshot now)
+    {
+        var cats = now.Cats;
+        cfg.S = s;
+        var known = cfg.P.ToDictionary(p => p.id);
+        var order = new List<Profile>();
+        foreach (var e in edited)
+        {
+            if (!known.Remove(e.id, out var p)) continue;
+            if (cats.All(c => c.Name != e.cat)) e.cat = p.cat; // catégorie inconnue de Soundpad : on garde la bonne
+            bool moved = p.cat != e.cat;
+            (p.n, p.i, p.c, p.cat, p.x, p.y, p.z, p.Aspect, p.img, p.off) = (e.n, e.i, e.c, e.cat, e.x, e.y, e.z, e.Aspect, e.img, e.off);
+            if (e.s.Length == 9) p.s = e.s;
+            p.m = e.m ?? new();
+            if (moved && cats.FirstOrDefault(c => c.Name == p.cat) is { } c2) { p.miss = false; Update(p, c2, s); }
+            if (p.own != null && e.own != null && !p.own.SequenceEqual(e.own)) { p.own = e.own; Update(p, Custom(p, now.Library), s); }
+            order.Add(p);
+        }
+        order.AddRange(known.Values);
+        cfg.P = order;
+    }
+}

@@ -1,0 +1,16 @@
+﻿SOUNDKNOB
+
+1. Clic droit sur le fichier .zip, puis « Extraire tout ».
+   Mets le dossier où tu veux, par exemple dans Documents.
+2. Ouvre Soundpad et branche le clavier MSI FORGE GK320.
+3. Lance SoundKnob.exe et suis l'accueil.
+
+Windows peut afficher « Windows a protégé votre ordinateur », car l'application
+n'est pas signée. Si le fichier vient bien de la personne que tu attends : « Informations
+complémentaires », puis « Exécuter quand même ».
+
+Un souci ? Réglages > Vérifier le clavier, puis enregistre le diagnostic.
+
+Icône rouge près de l'horloge : ouvrir, mettre en pause ou quitter.
+Tes réglages sont dans le dossier « donnees ». Garde-le si tu changes de version,
+ou utilise Réglages > Exporter.

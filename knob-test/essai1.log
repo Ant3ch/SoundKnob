@@ -1,0 +1,126 @@
+﻿     30,31 ms  === 1. Tourne le knob de 3 crans à DROITE
+     91,42 ms  Raw Input : OK
+     96,72 ms  Hook clavier : OK
+    103,46 ms  Interfaces du clavier MSI trouvées : 6
+  59828,48 ms  RAW   rapport 03-E9-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  59835,71 ms  HOOK  VolumeUp       appuyée injectée=True
+  59837,94 ms  RAW   rapport 03-00-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  59841,51 ms  HOOK  VolumeUp       relâchée injectée=True
+  59843,67 ms  RAW   VolumeUp       appuyée [autre] (simulée)
+  59847,86 ms  RAW   VolumeUp       relâchée [autre] (simulée)
+  60376,42 ms  RAW   rapport 03-E9-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  60380,71 ms  HOOK  VolumeUp       appuyée injectée=True
+  60383,43 ms  RAW   VolumeUp       appuyée [autre] (simulée)
+  60390,24 ms  HOOK  VolumeUp       relâchée injectée=True
+  60422,65 ms  RAW   rapport 03-00-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  60438,99 ms  RAW   VolumeUp       relâchée [autre] (simulée)
+  61272,40 ms  RAW   rapport 03-E9-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  61289,27 ms  HOOK  VolumeUp       appuyée injectée=True
+  61300,92 ms  RAW   rapport 03-00-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  61316,43 ms  HOOK  VolumeUp       relâchée injectée=True
+  61329,00 ms  RAW   VolumeUp       appuyée [autre] (simulée)
+  61341,77 ms  RAW   VolumeUp       relâchée [autre] (simulée)
+  61924,61 ms  RAW   rapport 03-E9-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  61933,53 ms  HOOK  VolumeUp       appuyée injectée=True
+  61942,52 ms  RAW   rapport 03-00-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  61959,33 ms  HOOK  VolumeUp       relâchée injectée=True
+  61973,95 ms  RAW   VolumeUp       appuyée [autre] (simulée)
+  61993,14 ms  RAW   VolumeUp       relâchée [autre] (simulée)
+  67683,55 ms  RAW   rapport 03-EA-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  67692,01 ms  HOOK  VolumeDown     appuyée injectée=True
+  67700,36 ms  RAW   rapport 03-00-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  67710,34 ms  HOOK  VolumeDown     relâchée injectée=True
+  67724,95 ms  RAW   VolumeDown     appuyée [autre] (simulée)
+  67735,97 ms  RAW   VolumeDown     relâchée [autre] (simulée)
+  67888,59 ms  RAW   rapport 03-EA-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  67895,84 ms  HOOK  VolumeDown     appuyée injectée=True
+  67904,11 ms  RAW   rapport 03-00-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  67916,87 ms  HOOK  VolumeDown     relâchée injectée=True
+  67931,06 ms  RAW   VolumeDown     appuyée [autre] (simulée)
+  67942,34 ms  RAW   VolumeDown     relâchée [autre] (simulée)
+  68333,38 ms  RAW   rapport 03-E9-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  68344,84 ms  HOOK  VolumeUp       appuyée injectée=True
+  68354,57 ms  RAW   rapport 03-00-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  68369,38 ms  HOOK  VolumeUp       relâchée injectée=True
+  68380,02 ms  RAW   VolumeUp       appuyée [autre] (simulée)
+  68395,04 ms  RAW   VolumeUp       relâchée [autre] (simulée)
+  70017,83 ms  RAW   rapport 03-E9-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  70029,33 ms  HOOK  VolumeUp       appuyée injectée=True
+  70038,41 ms  RAW   rapport 03-00-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  70053,11 ms  RAW   VolumeUp       appuyée [autre] (simulée)
+  70062,22 ms  HOOK  VolumeUp       relâchée injectée=True
+  70074,17 ms  RAW   VolumeUp       relâchée [autre] (simulée)
+  71045,47 ms  RAW   rapport 03-E9-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  71053,34 ms  HOOK  VolumeUp       appuyée injectée=True
+  71061,17 ms  RAW   rapport 03-00-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  71072,22 ms  HOOK  VolumeUp       relâchée injectée=True
+  71083,99 ms  RAW   VolumeUp       appuyée [autre] (simulée)
+  71100,65 ms  RAW   VolumeUp       relâchée [autre] (simulée)
+  73092,16 ms  RAW   rapport 03-E9-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  73102,53 ms  HOOK  VolumeUp       appuyée injectée=True
+  73110,91 ms  RAW   rapport 03-00-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  73121,18 ms  HOOK  VolumeUp       relâchée injectée=True
+  73129,91 ms  RAW   VolumeUp       appuyée [autre] (simulée)
+  73147,36 ms  RAW   VolumeUp       relâchée [autre] (simulée)
+  74618,57 ms  RAW   rapport 03-E2-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  74625,72 ms  HOOK  VolumeMute     appuyée injectée=True
+  74634,32 ms  RAW   VolumeMute     appuyée [autre] (simulée)
+  75187,56 ms  RAW   rapport 03-E9-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  75195,91 ms  HOOK  VolumeUp       appuyée injectée=True
+  75202,67 ms  RAW   rapport 03-00-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  75213,24 ms  HOOK  VolumeMute     relâchée injectée=True
+  75228,74 ms  RAW   VolumeUp       appuyée [autre] (simulée)
+  75241,29 ms  HOOK  VolumeUp       relâchée injectée=True
+  75248,26 ms  RAW   VolumeMute     relâchée [autre] (simulée)
+  75257,21 ms  RAW   VolumeUp       relâchée [autre] (simulée)
+  76147,12 ms  RAW   rapport 03-E9-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  76155,90 ms  HOOK  VolumeUp       appuyée injectée=True
+  76164,37 ms  RAW   rapport 03-00-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  76174,88 ms  HOOK  VolumeUp       relâchée injectée=True
+  76186,82 ms  RAW   VolumeUp       appuyée [autre] (simulée)
+  76199,43 ms  RAW   VolumeUp       relâchée [autre] (simulée)
+  76787,89 ms  RAW   rapport 03-00-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  81551,08 ms  === 2. Tourne le knob de 3 crans à GAUCHE
+  85931,07 ms  RAW   rapport 03-EA-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  85938,02 ms  HOOK  VolumeDown     appuyée injectée=True
+  85944,57 ms  RAW   rapport 03-00-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  85954,49 ms  HOOK  VolumeDown     relâchée injectée=True
+  85962,77 ms  RAW   VolumeDown     appuyée [autre] (simulée)
+  85979,65 ms  RAW   VolumeDown     relâchée [autre] (simulée)
+  87516,73 ms  RAW   rapport 03-EA-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  87524,05 ms  HOOK  VolumeDown     appuyée injectée=True
+  87532,03 ms  RAW   rapport 03-00-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  87544,95 ms  HOOK  VolumeDown     relâchée injectée=True
+  87558,47 ms  RAW   VolumeDown     appuyée [autre] (simulée)
+  87572,05 ms  RAW   VolumeDown     relâchée [autre] (simulée)
+  89394,31 ms  === 3. Appuie 2 fois sur le knob
+  93046,37 ms  RAW   rapport 03-E2-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  93053,94 ms  HOOK  VolumeMute     appuyée injectée=True
+  93061,30 ms  RAW   VolumeMute     appuyée [autre] (simulée)
+  93183,40 ms  RAW   rapport 03-00-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  93191,86 ms  HOOK  VolumeMute     relâchée injectée=True
+  93200,69 ms  RAW   VolumeMute     relâchée [autre] (simulée)
+  93292,34 ms  RAW   rapport 03-E2-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  93300,55 ms  HOOK  VolumeMute     appuyée injectée=True
+  93309,19 ms  RAW   VolumeMute     appuyée [autre] (simulée)
+  93409,28 ms  RAW   rapport 03-00-00 [MSI] VID_0DB0&PID_6643&MI_01&Col01
+  93417,71 ms  HOOK  VolumeMute     relâchée injectée=True
+  93428,17 ms  RAW   VolumeMute     relâchée [autre] (simulée)
+  94590,47 ms  === 4. Appuie sur les autres boutons de son du clavier MSI (s'il y en a)
+ 102470,04 ms  HOOK  VolumeUp       appuyée injectée=False
+ 102482,25 ms  RAW   VolumeUp       appuyée [autre] KBC8042
+ 102558,99 ms  HOOK  VolumeUp       relâchée injectée=False
+ 102566,14 ms  RAW   VolumeUp       relâchée [autre] KBC8042
+ 102664,94 ms  HOOK  VolumeUp       appuyée injectée=False
+ 102671,68 ms  RAW   VolumeUp       appuyée [autre] KBC8042
+ 102703,06 ms  HOOK  VolumeUp       relâchée injectée=False
+ 102712,95 ms  RAW   VolumeUp       relâchée [autre] KBC8042
+ 103094,32 ms  HOOK  VolumeDown     appuyée injectée=False
+ 103104,24 ms  RAW   VolumeDown     appuyée [autre] KBC8042
+ 103170,35 ms  HOOK  VolumeDown     relâchée injectée=False
+ 103179,32 ms  RAW   VolumeDown     relâchée [autre] KBC8042
+ 103248,79 ms  HOOK  VolumeDown     appuyée injectée=False
+ 103260,02 ms  RAW   VolumeDown     appuyée [autre] KBC8042
+ 103310,00 ms  HOOK  VolumeDown     relâchée injectée=False
+ 103321,58 ms  RAW   VolumeDown     relâchée [autre] KBC8042
+ 142914,67 ms  === 5. Coche « Bloquer le volume », puis tourne encore le knob : le volume doit rester fixe

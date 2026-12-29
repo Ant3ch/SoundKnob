@@ -1,0 +1,15 @@
+# SoundKnob
+
+Change de soundboard Soundpad avec le knob du clavier MSI FORGE GK320.
+
+- **Installer** : télécharge `SoundKnob.zip` dans les [Releases](../../releases/latest), extrais-le et lance `SoundKnob.exe`. Windows 10 ou 11, avec [Soundpad](https://www.leppsoft.com/soundpad/en/).
+- L'icône rouge près de l'horloge ouvre les réglages, met en pause ou quitte.
+- **Tourner** : volume Windows. **Appuyer et tourner** : profils, validés au relâchement. **Appui court** : muet.
+- **Pavé numérique** : joue les sons quand Verr Num est éteint, tape des chiffres quand il est allumé.
+- Les réglages sont dans `donnees/`, à côté du programme. Pour changer de version, garde ce dossier.
+
+## Dossiers
+- `app/` : code (C#, .NET 10, WebView2). `app/ui/index.html`, `app.js`, `app.css` : fenêtre. `app/ui/overlay.html` : affichage en jeu, issu de `design/styles-v2.html`.
+- `tests/` : `dotnet run -c Release -- ../knob-test` depuis ce dossier.
+- `outils/publier.sh` : fabrique `livraison/SoundKnob.zip`.
+- `knob-test/`, `soundpad-test/` : essais préalables.

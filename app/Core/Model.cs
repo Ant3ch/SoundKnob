@@ -1,0 +1,169 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace SoundKnob;
+
+/// <summary>Réglages, avec les mêmes noms courts que dans ui/index.html.</summary>
+public sealed class Settings
+{
+    // apparence et affichage (utilisés par l'interface)
+    public string style { get; set; } = "vitre";
+    public string layout { get; set; } = "band";
+    public string pos { get; set; } = "4";
+    public string padPos { get; set; } = "4";
+    public string padMode { get; set; } = "flash";
+    public double padTime { get; set; } = 3000;
+    public string accent { get; set; } = "#dc2638";
+    public double size { get; set; } = 130;
+    public double padSize { get; set; } = 120;
+    public double op { get; set; } = 86;
+    public double r { get; set; } = 50;
+    public double t { get; set; } = 140;
+    public string ease { get; set; } = "glisse";
+    public bool hide { get; set; } = true;
+    public string visual { get; set; } = "image";
+    public bool nm { get; set; } = true;
+    public bool ct { get; set; } = true;
+    public double dim { get; set; } = 20;
+    public string where { get; set; } = "jeu";      // jeu | second | deux
+
+    // course du knob
+    public int crans { get; set; } = 3;
+    public double gap { get; set; } = 120;
+    public bool burst { get; set; }
+    public double forget { get; set; } = 800;
+    public bool lean { get; set; } = true;
+    public double perTurn { get; set; } = 24;
+    public bool loop { get; set; } = true;
+    public bool inv { get; set; }
+    public double dwell { get; set; } = 700;
+
+    // volume ou profils
+    public string mode { get; set; } = "press";     // press | hold | click | always
+    public string hold { get; set; } = "Ctrl droit"; // libellé affiché
+    public string holdC { get; set; } = "ControlRight";
+    public bool rel { get; set; } = true;            // valider au relâchement
+    public string click { get; set; } = "valide";   // valide | annule | muet
+
+    // touches et sons
+    public Dictionary<string, string> fn { get; set; } = new() { ["0"] = "mute", ["."] = "dice", ["+"] = "again", ["e"] = "hide" };
+    public List<ExtraKey> extra { get; set; } = new();
+    public string padOn { get; set; } = "off";      // Verr Num : off | on | always | never
+    public string @out { get; set; } = "both";      // both | speakers | mic
+    /// <summary>Touches cachées au jeu, une par une. Le pavé l'est au départ : Verr Num éteint, il enverrait des flèches.</summary>
+    public Dictionary<string, bool> block { get; set; } = "0123456789.+-*/e".ToDictionary(c => c.ToString(), _ => true);
+
+    // synchro Soundpad
+    public bool autoKnob { get; set; }               // mettre les nouvelles catégories sur le knob
+    public bool fill { get; set; } = true;           // remplir les touches vides
+    public bool keys { get; set; } = true;           // reprendre les touches du pavé déjà réglées dans Soundpad
+    public bool follow { get; set; } = true;         // sélectionner la catégorie dans Soundpad
+
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Other { get; set; }
+}
+
+public sealed class ExtraKey { public string id { get; set; } = ""; public string l { get; set; } = ""; }
+
+public sealed class Profile
+{
+    public int id { get; set; }
+    public string n { get; set; } = "";
+    public string i { get; set; } = "star";
+    public string c { get; set; } = "#f2c21a";
+    public string cat { get; set; } = "";
+    public string[] s { get; set; } = Empty9();
+    public Dictionary<string, string> m { get; set; } = new();
+    public double x { get; set; } = 50;
+    public double y { get; set; } = 50;
+    public double z { get; set; } = 100;
+    [JsonPropertyName("as")] public double Aspect { get; set; } = 1.5;
+    public string img { get; set; } = "";
+    public bool off { get; set; }                    // retiré du knob par l'utilisateur
+    // entretenu par la synchro
+    public List<string>? own { get; set; }           // soundboard personnalisée : ses fichiers, dans l'ordre
+    public bool miss { get; set; }                   // catégorie absente de Soundpad
+    public List<string> all { get; set; } = new();
+    public Dictionary<string, string> urls { get; set; } = new();
+    public string sp { get; set; } = "";             // icône de la catégorie dans Soundpad
+    public Dictionary<string, string> hk { get; set; } = new(); // son -> touche du pavé vue dans Soundpad
+    public int t => all.Count;
+
+    public static string[] Empty9() => Enumerable.Repeat("", 9).ToArray();
+
+    public string? SoundOn(string key) =>
+        key.Length == 1 && key[0] is >= '1' and <= '9' ? s[key[0] - '1'] : m.GetValueOrDefault(key);
+}
+
+public sealed class Config
+{
+    public Settings S { get; set; } = new();
+    public List<Profile> P { get; set; } = new();
+    public List<string> Seen { get; set; } = new();
+    public bool Done { get; set; }                   // accueil terminé
+    public int NextId { get; set; }
+    public int Act { get; set; } = -1;               // id du dernier profil actif
+}
+
+public static class Json
+{
+    public static readonly JsonSerializerOptions Options = new()
+    {
+        NumberHandling = JsonNumberHandling.AllowReadingFromString,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+    public static string Write(object o) => JsonSerializer.Serialize(o, Options);
+    public static T? Read<T>(string s) => JsonSerializer.Deserialize<T>(s, Options);
+}
+
+public sealed class Store(string folder)
+{
+    string FilePath => Path.Combine(folder, "reglages.json");
+
+    public Config Load()
+    {
+        foreach (var path in new[] { FilePath, FilePath + ".bak" })
+        {
+            try
+            {
+                if (!File.Exists(path)) continue;
+                var c = Json.Read<Config>(File.ReadAllText(path));
+                if (c == null) continue;
+                foreach (var p in c.P) if (p.s.Length != 9) p.s = p.s.Concat(Profile.Empty9()).Take(9).ToArray();
+                return c;
+            }
+            catch (Exception e) when (e is JsonException or IOException)
+            {
+                // Fichier abîmé : on le garde de côté et on essaie la sauvegarde.
+                try { File.Copy(path, path + ".abime", true); } catch (IOException) { }
+            }
+        }
+        return new Config();
+    }
+
+    public static void Export(string path, Config c) => File.WriteAllText(path, Json.Write(c));
+
+    /// <summary>Lit un fichier exporté ; nul s'il n'est pas à nous ou s'il est abîmé.</summary>
+    public static Config? Import(string path)
+    {
+        try
+        {
+            var text = File.ReadAllText(path);
+            using var doc = JsonDocument.Parse(text);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("S", out _) || !doc.RootElement.TryGetProperty("P", out _)) return null;
+            var c = Json.Read<Config>(text);
+            if (c?.S == null || c.P == null || c.P.Any(p => p?.s == null || p.m == null || p.urls == null || p.hk == null)) return null;
+            foreach (var p in c.P) p.s = p.s.Concat(Profile.Empty9()).Take(9).ToArray();
+            return c;
+        }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    public void Save(Config c)
+    {
+        Directory.CreateDirectory(folder);
+        var tmp = FilePath + ".tmp";
+        File.WriteAllText(tmp, Json.Write(c));
+        if (File.Exists(FilePath)) File.Replace(tmp, FilePath, FilePath + ".bak");
+        else File.Move(tmp, FilePath);
+    }
+}

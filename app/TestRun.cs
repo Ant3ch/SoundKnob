@@ -1,0 +1,159 @@
+using Microsoft.Web.WebView2.Core;
+using System.Drawing.Imaging;
+
+namespace SoundKnob;
+
+/// <summary>Contrôle visuel dans un petit coin de l'écran, devant un fond neutre. Aucun son joué, focus jamais pris.</summary>
+sealed class TestRun(string folder, App app, bool fake)
+{
+    static readonly Rectangle Zone = new(Screen.PrimaryScreen!.WorkingArea.Right - 740, Screen.PrimaryScreen.WorkingArea.Bottom - 470, 720, 450);
+    public List<Rectangle> Areas { get; } = new() { Zone };
+
+    [System.Runtime.InteropServices.DllImport("user32", EntryPoint = "keybd_event")] static extern void Keybd(byte vk, byte scan, uint flags, UIntPtr extra = default);
+
+    sealed class Back : Form
+    {
+        protected override bool ShowWithoutActivation => true;
+        protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x08000088; return p; } }
+    }
+
+    static async Task Loaded(WebWindow w) { for (int k = 0; k < 200 && !w.Ready; k++) await Task.Delay(50); await Task.Delay(600); }
+
+    public async void Start()
+    {
+        Directory.CreateDirectory(folder);
+        var log = new List<string>();
+        using var back = new Back { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = Zone, BackColor = Color.FromArgb(58, 110, 92), ShowInTaskbar = false };
+        try
+        {
+            for (int k = 0; k < 100 && !(app.Linked && app.Config.P.Count > 0); k++) await Task.Delay(50);
+            log.Add($"Soundpad relié : {app.Linked}, {app.Config.P.Count} catégories, sur le knob : {string.Join(", ", app.Config.P.Where(p => !p.off).Select(p => $"{p.n} ({p.t})"))}");
+            if (fake) { await Many(log); goto end; }
+            var boot = System.Diagnostics.Stopwatch.StartNew();
+            while (!app.Overlays[0].Warm && boot.ElapsedMilliseconds < 8000) await Task.Delay(20);
+            log.Add($"prêt après {boot.ElapsedMilliseconds} ms");
+            back.Show();
+            var front = Native.GetForegroundWindow();
+            void Shot(string name)
+            {
+                using var b = new Bitmap(Zone.Width, Zone.Height);
+                using (var g = Graphics.FromImage(b)) g.CopyFromScreen(Zone.Location, Point.Empty, Zone.Size);
+                b.Save(Path.Combine(folder, name + ".png"), ImageFormat.Png);
+            }
+            async Task Turn() { for (int k = 0; k < app.Config.S.crans; k++) { app.OnInput(new(InputKind.Notch, 1, true)); await Task.Delay(45); } }
+            // Délai entre le premier cran et l'affichage, mesuré à l'écran.
+            Color Pixel() { using var b = new Bitmap(1, 1); using var g = Graphics.FromImage(b); g.CopyFromScreen(Zone.X + Zone.Width / 2, Zone.Y + Zone.Height / 2 + 30, 0, 0, new Size(1, 1)); return b.GetPixel(0, 0); }
+            async Task<double> Delay()
+            {
+                var before = Pixel(); var sw = System.Diagnostics.Stopwatch.StartNew();
+                app.OnInput(new(InputKind.Notch, 1, true));
+                while (Pixel() == before && sw.ElapsedMilliseconds < 3000) await Task.Delay(1);
+                return sw.Elapsed.TotalMilliseconds;
+            }
+            app.Config.S.padMode = "never"; app.Republish(); await Task.Delay(300);
+            var times = new List<double>();
+            for (int k = 0; k < 5; k++) { times.Add(await Delay()); app.OnInput(new(InputKind.Release)); await Task.Delay(1300); }
+            log.Add("délai d'apparition : " + string.Join(", ", times.Select(x => $"{x:F0} ms")));
+            app.Config.S.padMode = "flash"; app.Republish(); await Task.Delay(300);
+            await Turn(); await Task.Delay(450); Shot("a1");
+            app.OnInput(new(InputKind.Release)); await Task.Delay(900); Shot("a2");
+            await Task.Delay(3300); Shot("a3");
+            log.Add($"profil actif : {app.Engine.Active?.n}, affichage caché ensuite : {!app.Overlays[0].OnScreen}, focus gardé : {front == Native.GetForegroundWindow()}");
+            int n = 4;
+            foreach (var (style, layout) in new[] { ("rythme", "band"), ("oblique", "band"), ("machine", "band"), ("gommettes", "band"), ("vitre", "wheel"), ("vitre", "list"), ("vitre", "caro"), ("vitre", "mini"), ("oblique", "wheel") })
+            {
+                (app.Config.S.style, app.Config.S.layout) = (style, layout); app.Republish(); await Task.Delay(1000);
+                await Turn(); await Task.Delay(400); Shot("a" + n++);
+                app.OnInput(new(InputKind.Release)); await Task.Delay(550);
+            }
+            log.Add("erreurs affichage : " + await app.Overlays[0].Run("JSON.stringify(window.__err||[])"));
+            (app.Config.S.style, app.Config.S.layout) = ("vitre", "band"); app.Republish();
+            back.Hide();
+            // Vraie touche, sans effet dans les autres logiciels : F13 = profil suivant.
+            app.Config.S.fn["F13"] = "next"; app.Config.S.block["F13"] = true; app.Republish();
+            var was = app.Engine.Act;
+            Keybd(0x7C, 0x64, 0); Keybd(0x7C, 0x64, 2); await Task.Delay(300);
+            log.Add($"touche F13 réelle : profil {was} -> {app.Engine.Act}");
+            var w = app.OpenSettings(quiet: true); await Loaded(w);
+            n = 1;
+            foreach (var js in new[]
+            {
+                "1", "document.querySelector('[data-do=next]').click()", "document.querySelector('[data-do=next]').click()", "document.querySelector('[data-do=next]').click()", "document.querySelector('[data-do=next]').click()",
+                "document.querySelector('[data-cat=\"0\"]').click();document.querySelector('[data-k=\"7\"]').click()",
+                "document.body.click();document.querySelector('[data-cap=\"1\"]').click()",
+                "document.dispatchEvent(new KeyboardEvent('keydown',{code:'Numpad8',key:'8',bubbles:true}))",
+                "document.querySelector('[data-view=regl]').click()",
+                "document.querySelectorAll('details').forEach(d=>d.open=true)",
+            })
+            {
+                await w.Run(js); await Task.Delay(450);
+                using var f = File.Create(Path.Combine(folder, $"b{n++}.png"));
+                await w.Snapshot(f);
+            }
+            await w.Run("let r=document.querySelector('[data-s=crans]');r.value=7;r.dispatchEvent(new Event('input',{bubbles:true}));let q=document.querySelector('[data-s=ease]');q.value='ressort';q.dispatchEvent(new Event('change',{bubbles:true}))");
+            await Task.Delay(1000);
+            var disk = new Store(app.DataFolder).Load();
+            log.Add($"réglages enregistrés : animation {disk.S.ease}, course {disk.S.crans}, touche 8 : {disk.P[0].s[7]}, accueil fini : {disk.Done}, profils {string.Join(", ", disk.P.Select(p => p.cat + (p.miss ? " PERDU" : "")))}");
+            log.Add("erreurs réglages : " + await w.Run("JSON.stringify(window.__err||[])"));
+        end:;
+        }
+        catch (Exception e) { log.Add("ERREUR " + e); }
+        File.WriteAllLines(Path.Combine(folder, "test.txt"), log);
+        app.ExitThread();
+    }
+
+    /// <summary>50 catégories et version payante, avec un faux Soundpad.</summary>
+    async Task Many(List<string> log)
+    {
+        var w = app.OpenSettings(quiet: true); await Loaded(w);
+        int n = 1;
+        async Task Do(string js, int wait = 350)
+        {
+            await w.Run(js); await Task.Delay(wait);
+            using var f = File.Create(Path.Combine(folder, $"b{n++}.png"));
+            await w.Snapshot(f);
+        }
+        const string next = "document.querySelector('[data-do=next]').click();";
+        string Type(string id, string v) => $"{{const e=document.querySelector('#{id}');e.value='{v}';e.dispatchEvent(new Event('input',{{bubbles:true}}))}}";
+        await Do(next);
+        await Do(Type("hfind", "rage") + "document.querySelectorAll('#hello [data-h]')[0].click();document.querySelectorAll('#hello [data-h]')[2].click();" + Type("hfind", "") + "document.querySelectorAll('#hello [data-h]')[0].click()", 600);
+        log.Add("choisies : " + string.Join(", ", app.Config.P.Where(p => !p.off).Select(p => p.n)) + " ; défilent : " + app.Engine.Profiles.Count);
+        await w.Run("document.querySelector('[data-do=skip]').click()");
+        await Do("document.querySelector('[data-cat=\"0\"]').click()");
+        await Do("document.querySelector('[data-do=new]').click();" + Type("sfind", "films son"));
+        await Do(Type("sname", "Best of") + "document.querySelectorAll('#sheet [data-u]')[1].click();" + Type("sfind", "rage son 11-") + "document.querySelectorAll('#sheet [data-u]')[2].click()");
+        await Do("document.querySelector('#sheet [data-do=ok]').click()", 700);
+        var own = app.Config.P.Single(p => p.n == "Best of");
+        log.Add($"perso : {string.Join(", ", own.all)} ; sur le knob : {!own.off} ; dans Soundpad : {own.own == null}");
+        await w.Run("document.querySelector('[data-menu]').click();document.querySelector('[data-b=mirror]').click()"); await Task.Delay(2500);
+        log.Add($"après copie : liée à « {own.cat} », {own.t} sons, exemplaires : {app.Config.P.Count(p => p.n == "Best of")}");
+        await w.Run("document.querySelector('[data-do=addto]').click();document.querySelectorAll('#sheet [data-u]')[5].click();document.querySelector('#sheet [data-do=ok]').click()");
+        await Task.Delay(2500);
+        await Do("1");
+        log.Add($"son ajouté depuis SoundKnob : {own.t} sons, {own.all[^1]}");
+        await w.Run("document.querySelector('[data-side=\"0\"]').click()"); await Task.Delay(500);
+        log.Add("après retrait du knob : " + string.Join(", ", app.Config.P.Where(p => !p.off).Select(p => p.n)));
+        // vérification du clavier, avec de faux signaux
+        await w.Run("checkStart();post({t:'checking',on:false})"); await Task.Delay(300);
+        await Do("var F=(k,o)=>IN.check({k,...o}),V=(v,m)=>F('vol',{v,mute:!!m}),K=u=>F('knob',{u});V(40);K(0xE9);V(42);K(0xE9);V(44);K(0xE9);V(46)", 1700);
+        await w.Run("V(46);K(0xE2);K(0xE9);K(0xE9);K(0xE9);IN.live({k:'ok',id:0})"); await Task.Delay(1700);
+        await w.Run("K(0xE2);for(let i=0;i<20;i++)K(0xEA);V(44);IN.live({k:'ok',id:0})"); await Task.Delay(1700);
+        await w.Run("K(0xE2);V(44,1);K(0xE2);V(44,0)"); await Task.Delay(1200);
+        await w.Run("IN.live({k:'play',label:'essai'})"); await Task.Delay(1800);
+        await Do("dispatchEvent(new KeyboardEvent('keydown',{code:'Numpad5',key:'5'}))", 1200);
+        log.Add("vérification : " + await w.Run("JSON.stringify(ck_.res)") + " (attendu : tout vrai sauf la rotation rapide, dont le volume a bougé)");
+        await w.Run("checkStop()");
+        var vol = Volume.Read(); log.Add($"volume lu : {(vol == null ? "NON" : "oui")}");
+        // l'état d'un verrou est-il lisible après coup ? (Arrêt défil, remis aussitôt)
+        bool Lock() => (Native.GetKeyState(0x91) & 1) != 0;
+        bool l0 = Lock(); Keybd(0x91, 0x46, 0); Keybd(0x91, 0x46, 2); await Task.Delay(400); bool l1 = Lock(); Keybd(0x91, 0x46, 0); Keybd(0x91, 0x46, 2); await Task.Delay(400);
+        log.Add($"verrou relu : {l1 != l0 && Lock() == l0}");
+        app.Report(Path.Combine(folder, "diag.zip"));
+        using (var z = System.IO.Compression.ZipFile.OpenRead(Path.Combine(folder, "diag.zip"))) log.Add("diagnostic : " + string.Join(", ", z.Entries.Select(e => $"{e.Name} {e.Length}")));
+        var path = Path.Combine(folder, "essai.soundknob");
+        Store.Export(path, app.Config); app.Config.S.crans = 11; app.Config.P.Clear();
+        bool read = app.Import(path); await Task.Delay(800);
+        log.Add($"export puis import : {read}, course {app.Config.S.crans}, sur le knob : {string.Join(", ", app.Config.P.Where(p => !p.off).Select(p => p.n))}, copie de sécurité : {File.Exists(Path.Combine(app.DataFolder, "avant-import.soundknob"))}");
+        log.Add("erreurs : " + await w.Run("JSON.stringify(window.__err||[])"));
+    }
+}

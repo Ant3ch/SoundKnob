@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>SoundKnob</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <nav role="tablist"><button role="tab" data-view="sons">Sons</button><button role="tab" data-view="regl">Réglages</button></nav>
+  <span id="link" role="status"></span>
+</header>
+<main id="sons">
+  <section id="cats" aria-label="Soundboards"></section>
+  <section id="list" aria-label="Sons"></section>
+  <section id="pad" aria-label="Pavé numérique"></section>
+</main>
+<main id="regl" hidden>
+  <div id="form"></div>
+  <aside><div id="screen"><iframe src="overlay.html?m=preview" title="Aperçu" tabindex="-1"></iframe></div><button class="btn" data-do="show">Voir sur l’écran</button></aside>
+</main>
+<div id="sheet" hidden></div>
+<div id="hello" hidden></div>
+<div id="pop" role="dialog" hidden></div>
+<div id="tip" role="tooltip" hidden></div>
+<div id="toast" role="status"></div>
+<input type="file" id="file" accept="image/*" hidden>
+<script src="icons.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+bin/
+obj/
+out/
+/build/
+/livraison/
+donnees/
+*.soundknob
+design/design-passation-v2.md
+soundpad-test/*.spl
