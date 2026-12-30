@@ -165,3 +165,4 @@ aside{justify-content:flex-start}aside .btns{justify-content:center}
 .game .lb{gap:12px;min-width:0;flex:1}.game .lb img,.game .lb i{width:28px;height:28px;border-radius:5px;flex:none}.game .lb i{display:grid;place-items:center;background:var(--sel);font-style:normal;font-weight:600}
 .game .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #form .gh{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}.gh .btn,.gh input{font-weight:400;font-size:13.5px}.gh input{width:170px}
+.addg{display:flex;align-items:center;gap:4px;padding:8px 0}.game{gap:8px}

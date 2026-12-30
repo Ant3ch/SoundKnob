@@ -7,7 +7,7 @@ namespace SoundKnob;
 
 /// <param name="Key">Ce qui est retenu dans la soundboard : le dossier du jeu pour Steam, sinon le nom du programme.</param>
 /// <param name="At">Dernière utilisation, en secondes Unix.</param>
-sealed record Game(string Key, string Name, long At, string Path = "", string Icon = "", bool Steam = false);
+sealed record Game(string Key, string Name, long At, string Path = "", string Icon = "", bool Steam = false, bool Mine = false);
 
 /// <summary>
 /// Derniers programmes passés devant et jeux Steam installés. Seuls leur nom et leur dossier sont lus.
@@ -35,20 +35,39 @@ sealed class Games(string folder)
         Add(Make(a.Name, a.Path));
     }
 
+    /// <summary>Un programme choisi à la main, ou son raccourci. Il reste dans la liste jusqu'à ce qu'on le retire.</summary>
     public Game? AddFile(string path)
     {
-        var name = System.IO.Path.GetFileNameWithoutExtension(path);
-        if (name == "") return null;
-        var g = Make(name, path);
+        if (path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) path = Target(path);
+        if (!path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return null;
+        var g = Make(System.IO.Path.GetFileNameWithoutExtension(path), path) with { Mine = true };
         Add(g);
         return g;
     }
 
+    public void Forget(string key) { Seen.RemoveAll(x => x.Key.Equals(key, StringComparison.OrdinalIgnoreCase)); Save(); }
+
+    static string Target(string shortcut)
+    {
+        try
+        {
+            dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
+            return (string)shell.CreateShortcut(shortcut).TargetPath;
+        }
+        catch (Exception e) when (e is COMException or ArgumentException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { return ""; }
+    }
+
     void Add(Game g)
     {
+        bool mine = g.Mine || Seen.Any(x => x.Mine && x.Key.Equals(g.Key, StringComparison.OrdinalIgnoreCase));
         Seen.RemoveAll(x => x.Key.Equals(g.Key, StringComparison.OrdinalIgnoreCase));
-        Seen.Insert(0, g);
-        if (Seen.Count > Keep) Seen.RemoveRange(Keep, Seen.Count - Keep);
+        Seen.Insert(0, g with { Mine = mine });
+        while (Seen.Count > Keep && Seen.FindLastIndex(x => !x.Mine) is >= 0 and var k) Seen.RemoveAt(k);
+        Save();
+    }
+
+    void Save()
+    {
         try { File.WriteAllText(file, Json.Write(Seen)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
@@ -81,7 +100,7 @@ sealed class Games(string folder)
         foreach (var w in Foreground.Windows().Where(w => !Not.Contains(w.Name, StringComparer.OrdinalIgnoreCase))) { var g = Make(w.Name, w.Path); all.TryAdd(g.Key, g with { At = g.At - 1 }); }
         foreach (var g in steam) all[g.Key] = all.TryGetValue(g.Key, out var old) ? old with { Name = g.Name, At = Math.Max(old.At, g.At), Icon = g.Icon } : g;
         foreach (var k in linked) all.TryAdd(k, new(k, k, 0));
-        return all.Values.OrderByDescending(g => g.At).ThenBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).Take(80).Select(g => g with { Icon = IconOf(g) }).ToList();
+        return all.Values.OrderByDescending(g => g.Mine).ThenByDescending(g => g.At).ThenBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).Take(80).Select(g => g with { Icon = IconOf(g) }).ToList();
     }
 
     string IconOf(Game g)

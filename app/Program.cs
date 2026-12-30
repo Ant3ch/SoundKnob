@@ -233,18 +233,25 @@ sealed class App : ApplicationContext, IOutput
         catch (System.ComponentModel.Win32Exception) { return true; } // protégé, donc bien là
     }
 
-    void SendGames()
+    void SendGames(string fresh = "")
     {
         var linked = cfg.P.SelectMany(p => p.g).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        Task.Run(() => { var list = games.List(linked); ui.Post(_ => window?.Send(new { t = "games", list = list.Select(x => new { k = x.Key, n = x.Name, i = x.Icon, at = x.At, s = x.Steam }) }), null); });
+        Task.Run(() => { var list = games.List(linked); ui.Post(_ => window?.Send(new { t = "games", list = list.Select(x => new { k = x.Key, n = x.Name, i = x.Icon, at = x.At, s = x.Steam, m = x.Mine }), fresh }), null); });
     }
 
     void PickGame()
     {
-        using var pick = new OpenFileDialog { Title = "Choisir un jeu ou un programme", Filter = "Programmes|*.exe" };
-        if (pick.ShowDialog(window) != DialogResult.OK) return;
-        lock (games) games.AddFile(pick.FileName);
-        SendGames();
+        using var pick = new OpenFileDialog { Title = "Ajouter un programme", Filter = "Programmes et raccourcis|*.exe;*.lnk", InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory) };
+        if (pick.ShowDialog(window) == DialogResult.OK) AddGames(new[] { pick.FileName });
+    }
+
+    void AddGames(IEnumerable<string> paths)
+    {
+        var added = new List<Game>();
+        lock (games) foreach (var path in paths) if (games.AddFile(path) is { } g) added.Add(g);
+        if (added.Count == 0) { Say("Choisis un programme (.exe) ou son raccourci."); return; }
+        Say($"« {added[^1].Name} » ajouté. Choisis sa soundboard à côté.");
+        SendGames(added[^1].Key);
     }
 
     /// <summary>Seulement quand on le demande : rien n'est envoyé, on lit le numéro de la dernière version publiée.</summary>
@@ -555,6 +562,7 @@ sealed class App : ApplicationContext, IOutput
                 break;
             case "use": engine.Choose(m.GetProperty("id").GetInt32()); break;
             case "move": MoveSound(m); break;
+            case "drop" when m.TryGetProperty("game", out _): AddGames(window!.Dropped); break;
             case "drop": AddPaths(cfg.P.FirstOrDefault(x => x.id == m.GetProperty("id").GetInt32()), window!.Dropped); break;
             case "newfiles": if (PickFiles("Nouvelle soundboard") is { Length: > 0 } chosen) AddPaths(null, chosen, m.GetProperty("name").GetString()!); break;
             case "top": MakeTop(); break;
@@ -562,6 +570,14 @@ sealed class App : ApplicationContext, IOutput
             case "outs": Task.Run(() => { var list = Player.Outputs(); ui.Post(_ => window?.Send(new { t = "outs", list }), null); }); break;
             case "games": SendGames(); break;
             case "pickgame": PickGame(); break;
+            case "forgetgame":
+                var key = m.GetProperty("k").GetString()!;
+                lock (games) games.Forget(key);
+                foreach (var x in cfg.P) x.g.RemoveAll(y => y.Equals(key, StringComparison.OrdinalIgnoreCase));
+                Publish();
+                SendGames();
+                saveSoon.Start();
+                break;
             case "update": CheckUpdate(); break;
             case "getupdate": Process.Start(new ProcessStartInfo("https://github.com/Ant3ch/SoundKnob/releases/latest") { UseShellExecute = true }); break;
             case "admin": RestartAsAdmin(); break;

@@ -242,6 +242,15 @@ sealed class TestRun(string folder, App app, bool fake)
         await w.Run("document.querySelector('[data-b=game]').click()"); for (int k = 0; k < 60 && await w.Run("!!GAMES") != "true"; k++) await Task.Delay(100);
         log.Add($"programmes proposés : {await w.Run("GAMES.length")}, dont Steam {await w.Run("GAMES.filter(g=>g.s).length")}, avec image {await w.Run("GAMES.filter(g=>g.i).length")}"); await Do("1");
         log.Add("manifeste Steam : " + Games.Parse("\"AppState\"\n{\n\"appid\" \"620\"\n\"name\" \"Portal 2\"\n\"installdir\" \"Portal2\"\n\"LastPlayed\" \"1700000000\"\n}")?.Game + " ; dossier : " + Games.SteamDir(@"D:\Jeux\steamapps\common\Portal2\bin\portal2.exe") + " ; outil ignoré : " + (Games.Parse("\"appid\" \"228980\" \"name\" \"Redist\" \"installdir\" \"x\"") == null));
+        // un programme à soi : le .exe, puis un raccourci, puis retiré
+        var lnk = Path.Combine(app.DataFolder, "Mon appli.lnk"); { dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!; var link = shell.CreateShortcut(lnk); link.TargetPath = Path.Combine(Environment.SystemDirectory, "charmap.exe"); link.Save(); }
+        await Drop(w, "#form", Path.Combine(Environment.SystemDirectory, "notepad.exe")); await Task.Delay(1500); log.Add("programme déposé : " + await w.Run("GAMES.filter(g=>g.m).map(g=>g.k+' = '+g.n+(g.i?' avec icône':'')).join()+' ; prêt à choisir '+(document.activeElement.dataset.gk||'non')"));
+        await w.Run("document.activeElement.blur()"); await Drop(w, "#form", lnk); await Task.Delay(1500); log.Add("raccourci déposé : " + await w.Run("GAMES.filter(g=>g.m).map(g=>g.k).join()")); await Do("1");
+        await Do($"{{const e=document.querySelector('[data-gk=charmap]');e.value='{board.id}';e.dispatchEvent(new Event('change',{{bubbles:true}}))}}", 700);
+        app.Engine.Choose(app.Engine.Profiles[0].id); app.OnFront(new(21, "charmap", Path: Path.Combine(Environment.SystemDirectory, "charmap.exe"))); log.Add($"mon programme devant : {app.Engine.Active!.n} (attendu {board.n})"); app.OnFront(new(10, "Autre"));
+        await w.Run("document.querySelector('[data-gforget=charmap]').click()"); await Task.Delay(1500); log.Add($"retiré : reste {await w.Run("GAMES.filter(g=>g.m).map(g=>g.k).join()")}, lien effacé {app.Config.P.All(p => !p.g.Contains("charmap"))}");
+        await Drop(w, "#form", Path.Combine(app.DataFolder, "mot.txt")); await Task.Delay(300); log.Add("autre fichier refusé : " + await w.Run("document.querySelector('#toast').textContent"));
+        app.Engine.Choose(app.Engine.Profiles[0].id);
         await w.Run("IN.games({list:[{k:'JeuTest',n:'Mon jeu de test',i:'',at:9}]})"); await Do("1");
         await Do($"{{const e=document.querySelector('[data-gk=JeuTest]');e.value='{board.id}';e.dispatchEvent(new Event('change',{{bubbles:true}}))}}", 700);
         log.Add($"jeu lié : {string.Join(",", board.g)} ; enregistré après relecture : {string.Join(",", app.Config.P.Single(p => p.id == board.id).g)}");

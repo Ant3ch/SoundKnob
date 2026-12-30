@@ -138,12 +138,13 @@ touches:()=>`<p class="mut">Les touches des sons se règlent dans l’onglet Son
   ${row('Montrer les touches',se('padMode',[['hold','En gardant le knob appuyé'],['flash','Après chaque changement'],['always','Toujours'],['never','Jamais']]),'La liste des touches et de leurs sons. Garde le knob appuyé sans tourner pour la voir.')}
   ${S.padMode=='never'?'':`${S.padMode=='flash'?row('Pendant',rg('padTime')):''}${row('Position',ps('padPos'))}${row('Taille',rg('padSize'))}`}`,
 jeux:()=>{const f=gf.toLowerCase(),l=(GAMES||[]).filter(g=>g.n.toLowerCase().includes(f)),of=g=>P.find(q=>(q.g||[]).some(x=>x.toLowerCase()==g.k.toLowerCase())),
-    a=l.filter(of),b=l.filter(g=>!of(g)),max=f||gAll?80:8,part=(x,n)=>x.slice(0,n).map(line).join(''),on=P.filter(q=>!q.off&&q.id>=0);
-  const line=g=>{const q=of(g);return`<div class="row game"><span class="lb">${g.i?`<img alt="" src="${g.i}">`:`<i>${esc(g.n[0]||'?')}</i>`}<span class="n">${esc(g.n)}</span></span><select data-gk="${esc(g.k)}" aria-label="Soundboard pour ${esc(g.n)}"><option value="">Aucune</option>${P.filter(x=>x.id>=0&&(!x.off||x==q)).map(x=>`<option value="${x.id}" ${x==q?'selected':''}>${esc(x.n)}${x.off?' (pas sur le knob)':''}</option>`).join('')}</select></div>`};
+    a=l.filter(g=>of(g)||g.m),b=l.filter(g=>!of(g)&&!g.m),max=f||gAll?80:8,part=(x,n)=>x.slice(0,n).map(line).join(''),on=P.filter(q=>!q.off&&q.id>=0);
+  const line=g=>{const q=of(g);return`<div class="row game"><span class="lb">${g.i?`<img alt="" src="${g.i}">`:`<i>${esc(g.n[0]||'?')}</i>`}<span class="n">${esc(g.n)}</span></span><select data-gk="${esc(g.k)}" aria-label="Soundboard pour ${esc(g.n)}"><option value="">Aucune</option>${P.filter(x=>x.id>=0&&(!x.off||x==q)).map(x=>`<option value="${x.id}" ${x==q?'selected':''}>${esc(x.n)}${x.off?' (pas sur le knob)':''}</option>`).join('')}</select>${g.m?`<button class="ib" data-gforget="${esc(g.k)}" data-tip="Retirer de la liste" aria-label="Retirer ${esc(g.n)}">×</button>`:''}</div>`};
   return`<p class="mut">La soundboard se met toute seule quand le jeu s’ouvre.</p>
+  <div class="addg"><button class="btn" data-do="pickgame">Ajouter un programme</button>${tip('N’importe quel programme ou raccourci. Tu peux aussi le glisser ici. Pour un jeu, prends le jeu lui-même et pas son lanceur.')}</div>
   ${on.length?'':'<div class="note" style="margin:10px 0"><span>Mets d’abord des soundboards sur le knob, dans l’onglet Sons.</span></div>'}
   ${a.map(line).join('')}
-  <h3 class="gh"><span>${b.some(g=>g.s)?'Jeux Steam':'Derniers programmes'}</span><span class="btns"><input type="search" id="gfind" placeholder="Rechercher" aria-label="Rechercher un jeu" value="${esc(gf)}"><button class="btn" data-do="pickgame">Parcourir</button></span></h3>
+  <h3 class="gh"><span>${b.some(g=>g.s)?'Jeux Steam':'Derniers programmes'}</span><span class="btns"><input type="search" id="gfind" placeholder="Rechercher" aria-label="Rechercher un jeu" value="${esc(gf)}"></span></h3>
   ${!GAMES?'<div class="empty">Recherche…</div>':b.length?part(b.filter(g=>g.s),max)+(b.some(g=>g.s)&&b.some(g=>!g.s)?'<h3>Derniers programmes</h3>':'')+part(b.filter(g=>!g.s),max):'<div class="empty">Aucun programme trouvé.</div>'}
   ${b.filter(g=>g.s).length>max||b.filter(g=>!g.s).length>max?'<button class="btn" data-do="gall" style="margin-top:12px">Tout afficher</button>':''}
   <h3>En quittant</h3>${row('Revenir à la soundboard d’avant',ck('back'))}`},
@@ -386,6 +387,7 @@ document.addEventListener('click',e=>{
   else if(d.do=='tshare'){const t=allThemes().find(t=>t.own&&same(look(),t.l));t&&post({t:'theme',n:t.n,text:JSON.stringify({soundknob:'theme',n:t.n,l:t.l})})}
   else if(d.do=='tload')$('#tfile').click();
   else if(d.do=='tdel'){if(!d.sure){d.sure=1;b.textContent='Confirmer';return}const t=allThemes().find(t=>t.own&&same(look(),t.l));S.themes=S.themes.filter(x=>x.n!=t.n);save();regl()}
+  else if(d.gforget)b.blur(),post({t:'forgetgame',k:d.gforget});
   else if(d.do=='pickgame')post({t:'pickgame'});
   else if(d.do=='gall'){gAll=true;regl()}
   else if(d.do=='update'){b.disabled=true;post({t:'update'})}
@@ -464,6 +466,7 @@ document.addEventListener('drop',e=>{e.preventDefault();clean();
   if(outside(e)){const fs=[...e.dataTransfer.files],pic=fs.find(f=>f.type.startsWith('image/')),to=view=='sons'?dropBoard(e):null;if(!fs.length||step>0||!$('#sheet').hidden)return;
     const th=fs.find(f=>/\.soundtheme$/i.test(f.name));if(th)return loadTheme(th);
     if(pic){if(view=='regl')return setImage(pic,'bg');return to?setImage(pic,to):toast('Dépose l’image sur une soundboard.')}
+    if(view=='regl'&&pg=='jeux'||fs.every(f=>/\.(exe|lnk)$/i.test(f.name))){if(saveT){clearTimeout(saveT);saveT=0;push()}if(pg!='jeux'||view!='regl'){pg='jeux';show('regl')}return host&&host.postMessageWithAdditionalObjects({t:'drop',game:1},fs)}
     if(view!='sons')return toast('Dépose tes sons dans l’onglet Sons.');
     if(saveT){clearTimeout(saveT);saveT=0;push()}
     if(step==0){S.src='solo';push()}
@@ -485,7 +488,7 @@ const IN={
     if(first&&!m.done){step=0;wordBox()}
     if(cap)return;const typing=!pop.hidden;if(!typing)show(view);if(!(step==1&&document.activeElement&&document.activeElement.id=='hfind'))hello();preview()},
   say(m){toast(m.text);if(ck_&&ck_.i==4)checkEnd(false,m.text)},
-  games(m){GAMES=m.list;if(pg=='jeux'&&view=='regl'&&!(document.activeElement&&document.activeElement.matches('[data-gk]')))regl()},
+  games(m){GAMES=m.list;if(pg!='jeux'||view!='regl')return;if(m.fresh){gf='';regl();const e=$(`[data-gk="${CSS.escape(m.fresh)}"]`);if(e){e.scrollIntoView({block:'center'});e.focus()}}else if(!(document.activeElement&&document.activeElement.matches('[data-gk]')))regl()},
   update(m){UPD=m.newer?{v:m.found}:null;toast(m.newer?`La version ${m.found} est disponible.`:m.found?'Tu as la dernière version.':'Impossible de vérifier. Regarde ta connexion.');if(pg=='info')regl()},
   open(m){const i=P.findIndex(q=>q.id==m.id);if(i<0)return;cur=i;show('sons');if(step==0)return go(P.length<2?2:1);if(m.fresh&&step<0){boardMenu($('#list [data-menu]'));const e=$('#pop [data-bname]');e&&e.select()}},
   myvol(m){S.myVol=m.v;if(view=='regl'&&pg=='sons')regl()},
