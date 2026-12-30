@@ -118,7 +118,13 @@ public sealed class Engine(IOutput output)
         else Validate();
     }
 
-    public void ModeToggled(bool profiles) => output.Show(new { t = "mode", on = profiles });
+    public void ModeToggled(bool profiles, double now = double.PositiveInfinity)
+    {
+        output.Show(new { t = "mode", on = profiles });
+        // deux clics rapprochés reviennent au mode de départ : il ne reste que l'effet du double appui
+        if (s.dbl == "pin" && now - lastClick < DoubleMs && now - lastNotch > DoubleMs) { lastClick = double.NegativeInfinity; output.TogglePin(); }
+        else lastClick = now;
+    }
 
     public void Tick(double now)
     {

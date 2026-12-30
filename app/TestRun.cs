@@ -473,6 +473,8 @@ sealed class TestRun(string folder, App app, bool fake)
         log.Add($"après changement au knob : {app.Engine.Active!.n} / {await Text()}"); await Over("a2.png");
         Key("F13"); await Task.Delay(900); log.Add("rangée avec la touche : " + !o.OnScreen);
         Key("F13"); await Task.Delay(600); log.Add("ressortie avec la touche : " + o.OnScreen); Key("F13"); await Task.Delay(700);
+        app.OnInput(new(InputKind.Mode, 1)); await Task.Delay(150); app.OnInput(new(InputKind.Mode, 0)); await Task.Delay(1800); log.Add("mode clic, double appui : " + o.OnScreen + ", " + (await Text())[..5]);
+        app.OnInput(new(InputKind.Mode, 1)); await Task.Delay(150); app.OnInput(new(InputKind.Mode, 0)); await Task.Delay(1800); log.Add("mode clic, refait : " + (o.OnScreen ? "ENCORE LÀ" : "rangée"));
         await w.Run("S.say=true;S.re=true;save()"); await Task.Delay(400);
         app.Engine.Choose(app.Engine.Profiles[0].id); await Task.Delay(1200);
         Key("1"); await Task.Delay(350); log.Add("nom du son : " + await Text()); await Over("a3.png"); await Task.Delay(1700); log.Add("puis écran libre : " + !o.OnScreen);

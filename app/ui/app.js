@@ -102,7 +102,7 @@ knob:()=>`${row('Changer de soundboard',se('mode',MODES),MODET[S.mode])}
   ${row('Choisir après une pause de',rg('dwell'))}
   ${['hold','always'].includes(S.mode)?row('Clic pendant le choix',se('click',[['valide','Valider'],['annule','Annuler'],['muet','Couper le son']])):''}
   ${S.mode!='click'?row('Appui court sur le knob',se('tap',[['rien','Ne fait rien'],['muet','Coupe le son du PC'],['stop','Arrête les sons']]),'Un appui juste après un changement de soundboard est toujours ignoré.'):''}
-  ${S.mode!='click'?row('Double appui sur le knob',se('dbl',[['pin','Affiche la soundboard'],['rien','Ne fait rien']]),'La soundboard en cours reste à l’écran, avec ses touches. Refais-le pour la ranger. Une touche peut aussi le faire : onglet Touches.'):''}
+  ${row('Double appui sur le knob',se('dbl',[['pin','Affiche la soundboard'],['rien','Ne fait rien']]),'La soundboard en cours reste à l’écran, avec ses touches. Refais-le pour la ranger. Une touche peut aussi le faire : onglet Touches.')}
   ${row('Volume des sons',`<span class="btns"><button class="btn" data-hold="vol">${cap&&cap.hold=='vol'?capText:S.volC?esc(S.vol):'Choisir une touche'}</button>${S.volC?'<button class="btn" data-do="novol">Retirer</button>':''}</span>`,'Tiens cette touche et tourne le knob. Règle ce que tu entends dans ton casque, pas ce que tes amis entendent.')}
   ${row('Oublier un geste incomplet après',rg('forget'))}
   ${row('Revenir au début après la dernière',ck('loop'))}${row('Inverser le sens',ck('inv'))}`,

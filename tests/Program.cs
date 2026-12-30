@@ -192,7 +192,9 @@ foreach (var f in new[] { "essai1.log", "essai2.log" })
         en.Click(10000); en.Click(10250); Check("double appui : affiché, muet annulé", fk.Pins == 1 && fk.Muted == 2);
         en.Click(10500); Check("troisième appui : un appui court normal", fk.Pins == 1 && fk.Muted == 3);
         en.Click(11500); Check("deux appuis lents : pas un double", fk.Pins == 1 && fk.Muted == 4);
-        cfgDbl.dbl = "rien"; en.Click(20000); en.Click(20200); Check("double appui désactivé", fk.Pins == 1);
+        en.ModeToggled(true, 13000); en.ModeToggled(false, 13200); Check("double appui en mode clic", fk.Pins == 2);
+        en.ModeToggled(true, 15000); en.ModeToggled(false, 16000); Check("mode clic, deux clics lents : pas un double", fk.Pins == 2);
+        cfgDbl.dbl = "rien"; en.Click(20000); en.Click(20200); Check("double appui désactivé", fk.Pins == 2);
         var rk = new Config(); Sync.Apply(rk, Parse(Cat(2, "A", "a", "b", "c"), Cat(3, "B", "z"))); var tp = Sync.Create(rk, "Top", new()); tp.top = true;
         rk.Plays = new() { [@"C:\z.mp3"] = 5, [@"C:\b.mp3"] = 9, [@"C:\parti.mp3"] = 99 };
         Sync.Rank(rk, Parse(Cat(2, "A", "a", "b", "c"), Cat(3, "B", "z")));

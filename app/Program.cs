@@ -289,7 +289,7 @@ sealed class App : ApplicationContext, IOutput
                 break;
             case InputKind.Release: engine.Release(); break;
             case InputKind.Click: engine.Click(now); break;
-            case InputKind.Mode: engine.ModeToggled(e.Dir == 1); break;
+            case InputKind.Mode: engine.ModeToggled(e.Dir == 1, now); break;
             case InputKind.Key: fromKey = !cfg.S.fn.ContainsKey(e.Key); engine.Key(e.Key); fromKey = false; break;
             case InputKind.Peek: Show(new { t = "peek", on = e.Dir == 1 }); break;
         }
