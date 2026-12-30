@@ -12,7 +12,7 @@ Change de soundboard Soundpad avec le knob du clavier MSI FORGE GK320.
 - **Apparence** : une image déposée sur une soundboard ou dans Réglages > Affichage, couleurs, police et CSS.
 - **Touches** : chaque son peut avoir n'importe quelle touche. Celles du pavé jouent les sons quand Verr Num est éteint.
 - Les réglages sont dans `donnees/`, à côté du programme. Pour changer de version, garde ce dossier.
-- `mot.txt` à côté du programme (facultatif) : mot affiché au premier lancement, la première ligne sert de titre.
+- `mot.txt` à côté du programme (facultatif) : message affiché au premier lancement puis dans Réglages > À propos. La première ligne sert de titre.
 
 Bibliothèques : [NAudio](https://github.com/naudio/NAudio) et [NVorbis](https://github.com/NVorbis/NVorbis) (MIT), [Concentus](https://github.com/lostromb/concentus) (BSD).
 

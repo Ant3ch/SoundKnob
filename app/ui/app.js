@@ -85,7 +85,7 @@ const MODES=[['press','Appuyer et tourner'],['always','Tourner simplement'],['ho
 const PADON=[['off','Quand Verr Num est éteint'],['on','Quand Verr Num est allumé'],['always','Toujours'],['never','Jamais']];
 const MODET={press:'Tourner sans appuyer règle le volume.',always:'Le knob ne règle plus le volume.',hold:'Sans la touche, le knob règle le volume.',click:'Un clic passe du volume aux soundboards, un autre revient.'};
 const COL=['#dc2638','#ff6a2b','#3fb950','#3d8bff','#ff5fa2'];
-const PAGES=[['knob','Knob'],['ecran','Affichage'],['touches','Touches'],['sons','Sons'],['app','Application']];
+const PAGES=[['knob','Knob'],['ecran','Affichage'],['touches','Touches'],['sons','Sons'],['app','Application'],['info','À propos']];
 let pg='knob',cssOpen=false;
 const FORMATS=[['band','Bandeau'],['caro','Grande image'],['wheel','Cadran'],['list','Liste'],['mini','Une ligne'],['none','Rien']];
 const PG={
@@ -146,8 +146,9 @@ app:()=>`${LINK.admin?row('Jeu en administrateur',`<button class="btn" data-do="
   ${row('Clavier',`<button class="btn" data-do="check">Vérifier</button>`)}
   ${row('Réglages',`<span class="btns"><button class="btn" data-do="export">Exporter</button><button class="btn" data-do="import">Importer</button></span>`,'Tout est gardé, sauf les fichiers audio.')}
   ${row('Accueil',`<button class="btn" data-do="hello">Revoir</button>`)}
-  ${row('Tout remettre à zéro',`<button class="btn" data-do="reset">Réinitialiser</button>`)}
-  ${row('Version',`<span class="mut">${esc(LINK.version||'')}</span>`)}`};
+  ${row('Tout remettre à zéro',`<button class="btn" data-do="reset">Réinitialiser</button>`)}`,
+info:()=>`${row('SoundKnob',`<span class="mut">Version ${esc(LINK.version||'')}</span>`)}
+  ${LINK.word?row('Message',`<button class="btn" data-do="word">Relire</button>`):''}`};
 let OUTS=null;const cables=()=>{const o=[...new Set([...(S.cable?[S.cable]:[]),...(OUTS||[])])];return`<select data-s="cable"><option value="">Personne</option>${o.map(x=>`<option value="${esc(x)}" ${S.cable==x?'selected':''}>${esc(x)}</option>`).join('')}</select>`};
 const FONTS=[['','Windows'],['Bahnschrift','Bahnschrift'],['Impact','Impact'],['Georgia','Georgia'],['Consolas','Consolas'],['Comic Sans MS','Comic Sans'],['Segoe Script','Manuscrite']];
 /* points de départ à modifier : chaque bloc remplace le précédent */
@@ -174,10 +175,11 @@ function set(k,v){S[k]=v;demo=pg=='touches'&&S.padMode!='never'?'pad':'sel';save
 const GESTE=[['press','Appuyer et tourner','Tourner sans appuyer garde le volume.'],['always','Tourner simplement','Le volume se règle avec d’autres touches.'],['hold','Tenir une touche et tourner','Sans la touche, le knob garde le volume.'],['click','Cliquer pour basculer','Un clic passe du volume aux soundboards.']];
 let hf='';const hRows=()=>P.filter(q=>q.n.toLowerCase().includes(hf.toLowerCase())).map(q=>`<label><input type="checkbox" data-h="${q.id}" ${q.off?'':'checked'}>${thumb(q)}<span class="n">${esc(q.n)}${inside(q)}</span><span class="mut">${q.t}</span></label>`).join('')||'<div class="empty">Rien trouvé.</div>';
 /* mot d'accueil facultatif, lu dans mot.txt */
-let wordOn=false;const hail=()=>wordOn=!!LINK.word;
+function wordBox(){if(!LINK.word)return;const[a,...b]=LINK.word.split(/\r?\n/),e=$('#sheet');e.hidden=false;
+  e.innerHTML=`<div class="box word" role="dialog" aria-label="Message"><h2>${esc(a)}</h2><p>${esc(b.join('\n').trim())}</p><div class="end"><span></span><button class="btn main" data-do="wordok">OK</button></div></div>`;$('#sheet [data-do=wordok]').focus()}
+const wordShut=()=>{const w=$('#sheet .word');if(w)closeSheet();return!!w};
 function hello(){
   const h=$('#hello');h.hidden=step<0;if(step<0)return;
-  if(wordOn){const[a,...b]=LINK.word.split(/\r?\n/);h.innerHTML=`<div></div><div class="step word"><h2>${esc(a)}</h2><p>${esc(b.join('\n').trim())}</p></div><div class="end"><span></span><button class="btn main" data-do="wordok">Commencer</button></div>`;return}
   const a=P[active]||p(),n=P.length,snd=P.reduce((t,q)=>t+q.t,0),hk=P.reduce((t,q)=>t+Object.keys(q.hk||{}).length,0)+Object.values(HOT).reduce((t,o)=>t+Object.keys(o).length,0),s=(k,w)=>`${k} ${w}${k>1?'s':''}`;
   const box=(ok,c)=>`<div class="res ${ok?'ok':''}">${c}${ok?'<span class="tick" aria-label="Fait">✓</span>':''}</div>`;
   const how=esc(HOW());
@@ -262,7 +264,7 @@ const label=e=>KN[e.code]||(e.key.length==1?e.key.toUpperCase():e.key=='Dead'?e.
 const askIn=()=>{pop.className='menu';pop.innerHTML=`<div class="it"><em>${capText}</em></div>`};
 function capture(c){cap=c;picked=null;if(!c&&!pop.hidden)closePop();post({t:'capture',on:!!c});view=='sons'?sons():regl()}
 addEventListener('keydown',e=>{
-  if(!cap){if(e.key=='Escape'){if(!pop.hidden)closePop();else if(sheet)closeSheet();else if(picked!=null)pickRow(null);else checkStop();return}
+  if(!cap){if(e.key=='Escape'){if(wordShut());else if(!pop.hidden)closePop();else if(sheet)closeSheet();else if(picked!=null)pickRow(null);else checkStop();return}
     if(picked==null||view!='sons'||sheet||step>=0||!pop.hidden||e.target.matches&&e.target.matches('input,select'))return;
     const rs=$$('#rows .snd'),l=picked;
     if(e.code=='ArrowUp'||e.code=='ArrowDown'){e.preventDefault();const r=rs[Math.max(0,Math.min(rs.length-1,rs.findIndex(r=>r.classList.contains('sel'))+(e.code=='ArrowUp'?-1:1)))];if(r){pickRow(p().all[r.dataset.l]);r.scrollIntoView({block:'nearest'})}return}
@@ -323,9 +325,10 @@ document.addEventListener('click',e=>{
   else if(d.do=='report')post({t:'report'});
   else if(d.do=='export'||d.do=='import'){if(saveT){clearTimeout(saveT);saveT=0;push()}post({t:d.do})}
   else if(d.do=='show')post({t:'show'});
-  else if(d.do=='hello')hail(),go(0);
+  else if(d.do=='hello')go(0);
+  else if(d.do=='word')wordBox();
   else if(d.do=='alone'){S.src='solo';clearTimeout(saveT);saveT=0;push();real()?go(P.length<2?2:1):post({t:'newfiles',name:''})}
-  else if(d.do=='wordok'){wordOn=false;hello()}
+  else if(d.do=='wordok')wordShut();
   else if(d.do=='admin'){if(saveT){clearTimeout(saveT);saveT=0;push()}post({t:'admin'})}
   else if(d.do=='bg'){imgFor='bg';$('#file').click()}
   else if(d.do=='nobg'){S.bgi='';save();regl()}
@@ -385,12 +388,12 @@ document.addEventListener('dragstart',e=>{const c=e.target.closest&&e.target.clo
 const outside=e=>!drag&&!dragCat&&[...e.dataTransfer.types].includes('Files');
 const dropBoard=e=>{const c=e.target.closest('.cat');return c?P[c.dataset.row]:e.target.closest('#cats')?null:real()?p():null};
 document.addEventListener('dragover',e=>{const c=e.target.closest;if(!c)return;clean();
-  if(outside(e)){e.preventDefault();e.dataTransfer.dropEffect='copy';if(view=='sons'){const r=e.target.closest('.cat')||e.target.closest('#cats .new')||e.target.closest('#cats')&&$('#cats .new')||$('#list');r&&r.classList.add('drop')}return}
+  if(outside(e)){e.preventDefault();const shut=!$('#sheet').hidden;e.dataTransfer.dropEffect=shut?'none':'copy';if(!shut&&view=='sons'){const r=e.target.closest('.cat')||e.target.closest('#cats .new')||e.target.closest('#cats')&&$('#cats .new')||$('#list');r&&r.classList.add('drop')}return}
   if(dragCat){const r=e.target.closest('.cat'),z=e.target.closest('[data-zone]');if(z){e.preventDefault();r&&P[r.dataset.row]!=dragCat?r.classList.add('above'):0}return}
   const k=drag&&e.target.closest('.cat');if(k&&P[k.dataset.row]!=p()){e.preventDefault();const q=P[k.dataset.row];e.dataTransfer.dropEffect=e.ctrlKey||q.own&&!p().own?'copy':'move';k.classList.add('drop')}});
 document.addEventListener('dragleave',e=>{if(!e.relatedTarget)clean()});
 document.addEventListener('drop',e=>{e.preventDefault();clean();
-  if(outside(e)){const fs=[...e.dataTransfer.files],pic=fs.find(f=>f.type.startsWith('image/')),to=view=='sons'?dropBoard(e):null;if(!fs.length||step>0||sheet)return;
+  if(outside(e)){const fs=[...e.dataTransfer.files],pic=fs.find(f=>f.type.startsWith('image/')),to=view=='sons'?dropBoard(e):null;if(!fs.length||step>0||!$('#sheet').hidden)return;
     if(pic){if(view=='regl')return setImage(pic,'bg');return to?setImage(pic,to):toast('Dépose l’image sur une soundboard.')}
     if(view!='sons')return toast('Dépose tes sons dans l’onglet Sons.');
     if(saveT){clearTimeout(saveT);saveT=0;push()}
@@ -410,7 +413,7 @@ const IN={
     if(saveT){clearTimeout(saveT);saveT=0;push();return post({t:'refresh'})}
     const first=!S,id=P[cur]&&P[cur].id,had=new Set(P.map(q=>q.id));S=m.S;P=m.P;link();active=m.act<0?0:m.act;actId=(P[active]||{}).off?-1:(P[active]||{id:-1}).id;
     if(!first&&step<0&&m.done){const nw=P.filter(q=>q.id>=0&&!q.own&&q.off&&!had.has(q.id));if(nw.length&&!had.has(-1))toast(nw.length>1?`${nw.length} nouvelles catégories. Clique sur + pour les mettre sur le knob.`:`Nouvelle catégorie « ${nw[0].n} ». Clique sur + pour la mettre sur le knob.`)}const i=P.findIndex(q=>q.id==id);cur=i<0?active:i;
-    if(first&&!m.done){step=0;hail()}
+    if(first&&!m.done){step=0;wordBox()}
     if(cap)return;const typing=!pop.hidden;if(!typing)show(view);if(!(step==1&&document.activeElement&&document.activeElement.id=='hfind'))hello();preview()},
   say(m){toast(m.text);if(ck_&&ck_.i==4)checkEnd(false,m.text)},
   apps(m){APPS=m.list;const e=$('#pop [data-game]');if(e&&document.activeElement!=e)e.innerHTML=gameOpts(p())},

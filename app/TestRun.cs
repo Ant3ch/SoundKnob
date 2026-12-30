@@ -218,8 +218,12 @@ sealed class TestRun(string folder, App app, bool fake)
         await Do(key);
         log.Add("mot d'accueil : " + await w.Run("document.querySelector('.word').innerText"));
         await Do("document.querySelector('[data-do=wordok]').click()");
-        log.Add("puis accueil normal : " + await w.Run("document.querySelector('#hello h2').innerText"));
+        log.Add("puis accueil normal : " + await w.Run("document.querySelector('#hello h2').innerText") + ", fenêtre fermée " + await w.Run("document.querySelector('#sheet').hidden"));
         await w.Run("document.querySelector('[data-do=skip]').click();P.slice(0,3).forEach(q=>q.off=false);save();sons()"); await Task.Delay(600);
+        await Do("document.querySelector('[data-view=regl]').click();document.querySelector('[data-pg=info]').click()");
+        await Do("document.querySelector('[data-do=word]').click()");
+        log.Add("rouvert depuis À propos : " + await w.Run("document.querySelector('.word h2').innerText"));
+        await w.Run("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true}))"); log.Add("fermé avec Échap : " + await w.Run("document.querySelector('#sheet').hidden")); await w.Run("document.querySelector('[data-pg=knob]').click()");
         // volume
         await Do("document.querySelector('[data-view=regl]').click();document.querySelector('[data-hold=vol]').click()");
         await Do("KD('AltRight','AltGraph')");
@@ -267,7 +271,7 @@ sealed class TestRun(string folder, App app, bool fake)
         async Task Over(string name) { app.OnInput(new(InputKind.Notch, 1, Held: true)); await Task.Delay(500); using (var f = File.Create(Path.Combine(folder, name))) await app.Overlays[0].Snapshot(f); app.OnInput(new(InputKind.Release)); await Task.Delay(700); }
         Task<string> Q(string js) => w.Run(js);
         Task Drop(string selector, params string[] files) => this.Drop(w, selector, files);
-        await Do("document.querySelector('[data-do=skip]').click();P.slice(0,3).forEach(q=>q.off=false);save();sons()", 800);
+        await Do("wordShut();document.querySelector('[data-do=skip]').click();P.slice(0,3).forEach(q=>q.off=false);save();sons()", 800);
         var files = Directory.GetFiles(sounds).Where(f => !f.EndsWith(".png")).Order().ToArray();
         log.Add("fichiers : " + string.Join(", ", files.Select(Path.GetFileName)));
 
@@ -353,6 +357,7 @@ sealed class TestRun(string folder, App app, bool fake)
         async Task Shot() { using var f = File.Create(Path.Combine(folder, $"b{n++:00}.png")); await w.Snapshot(f); }
         var files = Directory.GetFiles(Environment.GetEnvironmentVariable("SK_SONS")!).Where(f => !f.EndsWith(".png")).Order().ToArray();
         log.Add("accueil : " + await w.Run("document.querySelector('#hello').innerText")); await Shot();
+        if (await w.Run("wordShut()") == "true") { log.Add("message affiché puis fermé"); await Task.Delay(300); await Shot(); }
         await Drop(w, "#hello", files[..3]); await Shot();
         var own = app.Config.P.Single();
         log.Add($"dépôt pendant l'accueil : {own.n}, {own.t} sons ; étape {await w.Run("step")} ; mode {app.Config.S.src}");
