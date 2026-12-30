@@ -62,6 +62,18 @@ public sealed class Settings
     /// <summary>Touches cachées au jeu, une par une. Le pavé l'est au départ : Verr Num éteint, il enverrait des flèches.</summary>
     public Dictionary<string, bool> block { get; set; } = "0123456789.+-*/e".ToDictionary(c => c.ToString(), _ => true);
 
+    // sans Soundpad
+    public string src { get; set; } = "pad";         // pad : synchronisé avec Soundpad | solo : SoundKnob seul
+    public string cable { get; set; } = "";          // sortie qui va vers les amis quand SoundKnob joue lui-même
+    public int myVol { get; set; } = 80;             // volume du casque quand SoundKnob joue lui-même
+
+    // apparence sur mesure
+    public string bgi { get; set; } = "";            // image de fond du sélecteur
+    public double veil { get; set; } = 45;           // assombrit cette image
+    public double ring { get; set; } = 2;            // contour coloré
+    public string font { get; set; } = "";
+    public string css { get; set; } = "";
+
     // synchro Soundpad
     public bool autoKnob { get; set; }               // mettre les nouvelles catégories sur le knob
     public bool fill { get; set; } = true;           // remplir les touches vides
@@ -91,6 +103,8 @@ public sealed class Profile
     public List<string> g { get; set; } = new();     // jeux qui la mettent en place, par nom de programme
     // entretenu par la synchro
     public List<string>? own { get; set; }           // soundboard personnalisée : ses fichiers, dans l'ordre
+    public List<string> add { get; set; } = new();   // fichiers ajoutés ici, pas encore vus dans Soundpad
+    public bool cc { get; set; }                     // couleur choisie par l'utilisateur
     public string up { get; set; } = "";             // catégorie parente dans Soundpad
     public bool miss { get; set; }                   // catégorie absente de Soundpad
     public List<string> all { get; set; } = new();
@@ -179,7 +193,7 @@ public sealed class Store(string folder)
             using var doc = JsonDocument.Parse(text);
             if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("S", out _) || !doc.RootElement.TryGetProperty("P", out _)) return null;
             var c = Json.Read<Config>(text);
-            if (c?.S == null || c.P == null || c.P.Any(p => p?.s == null || p.m == null || p.urls == null || p.hk == null)) return null;
+            if (c?.S == null || c.P == null || c.P.Any(p => p?.s == null || p.m == null || p.add == null || p.urls == null || p.hk == null)) return null;
             foreach (var p in c.P) p.s = p.s.Concat(Profile.Empty9()).Take(9).ToArray();
             return Upgrade(c);
         }

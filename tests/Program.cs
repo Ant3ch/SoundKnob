@@ -186,6 +186,26 @@ foreach (var f in new[] { "essai1.log", "essai2.log" })
     Check("perso : son retiré", own.all.SequenceEqual(new[] { "40b" }) && own.s.Count(x => x != "") == 1, string.Join('|', own.s));
     Sync.Link(big, own); Sync.Apply(big, Parse(many.Append(Cat(70, "Best of", "40b", "z")).ToArray()));
     Check("perso copiée dans Soundpad : une seule soundboard", big.P.Count(p => p.n == "Best of") == 1 && own.t == 2 && own.s[1] == "40b", string.Join('|', own.s));
+    // sans Soundpad, puis retour
+    var off = new Config(); Sync.Apply(off, Parse(Cat(2, "A", "a", "b"), Cat(3, "B", "z"))); var oa = off.P[0]; oa.s[7] = "b"; oa.s[1] = "";
+    Sync.AddFiles(oa, new[] { @"D:\neuf.mp3", @"C:\a.mp3", @"D:\neuf.mp3" }); Sync.Apply(off, Snapshot.Empty);
+    Check("seul : ajout sans doublon, le reste gardé", oa.all.SequenceEqual(new[] { "a", "b", "neuf" }) && oa.add.Count == 1 && oa.s[7] == "b" && oa.s[1] == "neuf" && !off.P[1].miss && off.P[1].t == 1, string.Join('|', oa.s));
+    var ob = Sync.Create(off, "Moi", new()); Sync.AddFiles(ob, new[] { @"D:\un.mp3", @"E:\un.mp3" }); ob.own!.Add(@"C:\z.mp3"); Sync.Apply(off, Snapshot.Empty);
+    Check("seul : deux fichiers du même nom", ob.t == 3 && ob.urls.Values.Distinct().Count() == 3, string.Join('|', ob.all));
+    ob.s[0] = "un"; ob.s[1] = "un (2)";
+    Sync.Apply(off, Parse(Cat(2, "A", "a"), Cat(3, "B", "z")));
+    Check("retour : retrait fait dans Soundpad suivi, ajouts gardés", oa.all.SequenceEqual(new[] { "a", "neuf" }) && oa.add.Count == 1 && ob.t == 3 && ob.s[1] == "un (2)", string.Join('|', oa.all) + " / " + string.Join('|', ob.all));
+    Sync.Apply(off, Parse(Cat(2, "A", "a", "neuf")) with { Library = new[] { new Sound(1, "a", @"C:\a.mp3"), new Sound(2, "Titre", @"d:\NEUF.mp3") } });
+    Check("fichier d'un autre dossier : pas confondu", oa.add.Count == 1);
+    var landed = new Category(2, "A", new[] { new Sound(1, "a", @"C:\a.mp3"), new Sound(2, "Titre", @"d:\NEUF.mp3") });
+    Sync.Apply(off, new Snapshot(new[] { landed }, landed.Sounds, false));
+    Check("arrivé dans Soundpad : une fois, touche suivie", oa.add.Count == 0 && oa.all.SequenceEqual(new[] { "a", "Titre" }) && oa.s.Contains("Titre"), string.Join('|', oa.s));
+    Sync.Apply(off, new Snapshot(new[] { landed with { Sounds = landed.Sounds.Take(1).ToList() } }, landed.Sounds, false));
+    Check("puis retiré dans Soundpad : ne revient pas", oa.t == 1 && oa.add.Count == 0);
+    Sync.AddFiles(oa, new[] { @"D:\x.mp3" }); Sync.Apply(off, Snapshot.Empty); var ed = Json.Read<List<Profile>>(Json.Write(off.P))!; ed.Single(p => p.id == oa.id).add.Clear(); Sync.Accept(off, off.S, ed, Snapshot.Empty);
+    Check("son ajouté ici puis retiré ici", oa.all.SequenceEqual(new[] { "a" }) && oa.add.Count == 0, string.Join('|', oa.all));
+    Sync.AddFiles(ob, new[] { @"D:\y.mp3" }); Sync.Apply(off, Snapshot.Empty); Sync.Remove(off, ob, @"D:\y.mp3", Snapshot.Empty);
+    Check("déplacé hors d'une soundboard à soi", !ob.all.Contains("y") && !ob.add.Contains(@"D:\y.mp3"));
     // export, puis import sur un autre PC où les dossiers diffèrent
     var ex = new Config { Done = true }; Sync.Apply(ex, Parse(Cat(2, "A", "a", "b"))); var mine = Sync.Create(ex, "Perso", new() { @"D:\Ancien\b.mp3" }); ex.P[0].s[4] = "b"; ex.S.crans = 9; ex.P[0].img = "data:image/webp;base64,AA";
     var file = Path.GetTempFileName(); Store.Export(file, ex); var im = Store.Import(file)!; Sync.Apply(im, Parse(Cat(2, "Autre", "z"), Cat(3, "A", "b", "a")));

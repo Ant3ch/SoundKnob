@@ -10,6 +10,7 @@ abstract class WebWindow : Form
     readonly List<string> waiting = new();
     bool ready;
     public bool Ready => ready;
+    public List<string> Dropped { get; private set; } = new(); // fichiers déposés avec le dernier message
     public event Action<string, JsonElement>? Received;
 
     protected async Task Open(Task<CoreWebView2Environment> environment, string mode)
@@ -29,6 +30,7 @@ abstract class WebWindow : Form
             using var doc = JsonDocument.Parse(e.WebMessageAsJson);
             var kind = doc.RootElement.GetProperty("t").GetString()!;
             if (kind == "ready") { ready = true; foreach (var m in waiting) core.PostWebMessageAsJson(m); waiting.Clear(); }
+            Dropped = kind == "drop" ? e.AdditionalObjects.OfType<CoreWebView2File>().Select(f => f.Path).ToList() : new();
             Received?.Invoke(kind, doc.RootElement);
         };
         core.Navigate("https://soundknob.local/" + mode + ".html");
@@ -41,6 +43,7 @@ abstract class WebWindow : Form
     }
 
     public Task Snapshot(Stream to) => View.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, to);
+    public Task<string> Cdp(string method, string args) => View.CoreWebView2.CallDevToolsProtocolMethodAsync(method, args);
     public Task<string> Run(string script) => View.CoreWebView2.ExecuteScriptAsync(script);
 }
 

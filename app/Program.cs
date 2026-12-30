@@ -1,6 +1,5 @@
 using Microsoft.Web.WebView2.Core;
 using System.Diagnostics;
-using System.Drawing.Drawing2D;
 using System.Text.Json;
 
 namespace SoundKnob;
@@ -20,7 +19,7 @@ static class Program
         try { wake = new EventWaitHandle(false, EventResetMode.AutoReset, id, out first); }
         catch (UnauthorizedAccessException)
         {
-            MessageBox.Show("SoundKnob est déjà ouvert en administrateur. Son icône rouge est près de l’horloge.", "SoundKnob");
+            MessageBox.Show("SoundKnob est déjà ouvert en administrateur. Son icône est près de l’horloge.", "SoundKnob");
             return;
         }
         using var closing = wake;
@@ -82,6 +81,8 @@ sealed class App : ApplicationContext, IOutput
     Config cfg;
     readonly Engine engine;
     readonly SoundpadClient soundpad;
+    readonly Player player = new();
+    readonly HashSet<string> sent = new();           // fichiers déjà proposés à Soundpad depuis qu'il est ouvert
     readonly InputThread input;
     readonly Task<CoreWebView2Environment> environment;
     readonly SynchronizationContext ui;
@@ -91,7 +92,7 @@ sealed class App : ApplicationContext, IOutput
     readonly List<OverlayWindow> overlays = new();
     readonly RegisteredWaitHandle waker;
     readonly TestRun? test;
-    readonly Icon icon = MakeIcon();
+    readonly Icon icon = LoadIcon(256), small = LoadIcon(SystemInformation.SmallIconSize.Width);
     readonly Foreground front = new();
     string admin = "";                               // jeu en administrateur : Windows nous cache alors le knob et les touches
     string gameDone = "";
@@ -116,8 +117,10 @@ sealed class App : ApplicationContext, IOutput
             "--disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling --disable-features=CalculateNativeWinOcclusion"));
         input = new InputThread(e => ui.Post(_ => OnInput(e), null));
 
-        soundpad.Linked += v => ui.Post(_ => { Journal.Add(v ? "Soundpad relié" : "Soundpad fermé"); status = ""; Publish(); }, null);
-        soundpad.Changed += list => ui.Post(_ => { Journal.Add($"Soundpad : {list.Cats.Count} catégories, {list.Library.Count} sons{(list.Trial ? ", essai" : "")}"); now = list; Sync.Apply(cfg, now); Publish(); saveSoon.Start(); }, null);
+        player.Volume = cfg.S.myVol;
+        player.Failed += text => ui.Post(_ => { Journal.Add("lecteur : " + text); Say(text); if (window == null) Show(new { t = "note", a = text, b = "SoundKnob joue ce son lui-même." }); }, null);
+        soundpad.Linked += v => ui.Post(_ => { sent.Clear(); if (v && !Solo) player.Stop(); Journal.Add(v ? "Soundpad relié" : "Soundpad fermé"); status = ""; Publish(); }, null);
+        soundpad.Changed += list => ui.Post(_ => { Journal.Add($"Soundpad : {list.Cats.Count} catégories, {list.Library.Count} sons{(list.Trial ? ", essai" : "")}"); now = list; if (Solo) return; Sync.Apply(cfg, now); Publish(); Flush(); saveSoon.Start(); }, null);
         soundpad.Failed += text => ui.Post(_ => { Journal.Add("Soundpad : " + text); status = text; window?.Send(new { t = "say", text }); }, null);
         soundpad.VolumeSet += v => ui.Post(_ => Show(new { t = "vol", v }), null);
         front.Changed += OnFront;
@@ -133,7 +136,7 @@ sealed class App : ApplicationContext, IOutput
         menu.Items.Add(quiet);
         menu.Opening += (_, _) => quiet.Checked = cfg.S.quiet;
         menu.Items.Add("Quitter", null, (_, _) => ExitThread());
-        tray.Icon = icon;
+        tray.Icon = small;
         tray.Text = "SoundKnob";
         tray.ContextMenuStrip = menu;
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) OpenSettings(); };
@@ -153,6 +156,11 @@ sealed class App : ApplicationContext, IOutput
 
     // ---------- état partagé
     static readonly Profile Nothing = new() { id = -1, n = "Aucun profil", i = "note", c = "#8b8b90" };
+    bool Solo => cfg.S.src == "solo";
+    /// <summary>Soundpad est ouvert et on veut s'en servir. Sinon SoundKnob joue les sons lui-même.</summary>
+    bool WithPad => soundpad.IsLinked && !Solo;
+    bool CanWrite => WithPad && !now.Trial;
+    Snapshot Seen => Solo ? Snapshot.Empty : now;
     List<Profile> OnKnob => cfg.P.Where(p => !p.off && !p.miss).ToList();
 
     void Publish()
@@ -171,9 +179,10 @@ sealed class App : ApplicationContext, IOutput
         window.Send(new
         {
             t = "state", cfg.S, P = all.Count > 0 ? all : new() { Nothing }, act = Math.Max(0, all.FindIndex(p => p.id == engine.Active?.id)),
-            lib = now.Library.Select(s => new[] { s.Url, s.Label }), trial = now.Trial,
+            lib = now.Library.Select(s => (s.Url, s.Label)).Concat(cfg.P.SelectMany(p => p.urls.Select(e => (Url: e.Value, Label: e.Key)))).DistinctBy(x => x.Url, StringComparer.OrdinalIgnoreCase).Select(x => new[] { x.Url, x.Label }),
+            trial = !CanWrite,
             hot = now.Cats.ToDictionary(c => c.Name, c => c.Sounds.Where(s => s.Hot != "" && s.Pad == "").ToDictionary(s => s.Label, s => s.Hot)),
-            done = cfg.Done, startup = Program.AtStartup, msi = MsiSoftware(), admin, word = Word(), version = Application.ProductVersion.Split('+')[0], knob = input.Present, linked = soundpad.IsLinked, status = input.Error ?? status, screens = Screen.AllScreens.Length,
+            done = cfg.Done, startup = Program.AtStartup, msi = MsiSoftware(), admin, word = Word(), version = Application.ProductVersion.Split('+')[0], knob = input.Present, linked = WithPad, status = input.Error ?? status, screens = Screen.AllScreens.Length,
         });
     }
 
@@ -243,8 +252,12 @@ sealed class App : ApplicationContext, IOutput
         {
             case InputKind.Notch: engine.Notch(e.Dir, e.Held, now); break;
             case InputKind.Volume:
-                if (soundpad.IsLinked) soundpad.Nudge((cfg.S.inv ? -e.Dir : e.Dir) * 4);
-                else Show(new { t = "note", a = "Soundpad est fermé", b = "Ouvre-le pour régler le volume des sons." });
+                int by = (cfg.S.inv ? -e.Dir : e.Dir) * 4;
+                if (WithPad) { soundpad.Nudge(by); break; }
+                player.Volume = cfg.S.myVol = Math.Clamp(cfg.S.myVol + by, 0, 100);
+                Show(new { t = "vol", v = cfg.S.myVol });
+                window?.Send(new { t = "myvol", v = cfg.S.myVol });
+                saveSoon.Start();
                 break;
             case InputKind.Release: engine.Release(); break;
             case InputKind.Click: engine.Click(now); break;
@@ -271,7 +284,60 @@ sealed class App : ApplicationContext, IOutput
     }
     void PlaySound(Profile p, string url, string label, bool speakers, bool mic)
     {
-        if (p.own != null) soundpad.PlayFile(url, label, speakers, mic); else soundpad.Play(p.cat, url, label, speakers, mic);
+        if (WithPad && !p.add.Contains(url) && (p.own == null || now.Library.Any(s => s.Url == url)))
+        {
+            player.Stop();
+            if (p.own != null) soundpad.PlayFile(url, label, speakers, mic); else soundpad.Play(p.cat, url, label, speakers, mic);
+            return;
+        }
+        if (WithPad) soundpad.Stop();
+        if (!speakers && cfg.S.cable == "") { Say("Personne n’entendrait ce son. Choisis où l’envoyer dans Réglages, Sons."); return; }
+        player.Play(FindFile(url), label, speakers, mic ? cfg.S.cable : "");
+    }
+
+    /// <summary>Le fichier à sa place, ou du même nom dans un autre dossier de sons s'il a été déplacé.</summary>
+    string FindFile(string url)
+    {
+        if (File.Exists(url)) return url;
+        var name = Path.GetFileName(url);
+        return cfg.P.SelectMany(p => p.urls.Values).Select(Path.GetDirectoryName).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(d => Path.Combine(d ?? "", name)).FirstOrDefault(File.Exists) ?? url;
+    }
+
+    /// <summary>Envoie à Soundpad ce qui a été ajouté sans lui. Une seule tentative par ouverture ; un refus laisse le son ici.</summary>
+    void Flush()
+    {
+        if (!CanWrite) return;
+        foreach (var p in cfg.P.Where(p => !p.miss && p.add.Count > 0))
+        {
+            var cat = p.own == null ? p.cat : "";
+            var files = p.add.Where(u => File.Exists(u) && sent.Add(cat + "|" + u)).ToList();
+            if (files.Count > 0) soundpad.AddSounds(cat, files);
+        }
+    }
+
+    static readonly string[] Audio = { ".aac", ".flac", ".m4a", ".mp3", ".ogg", ".opus", ".wav", ".wma" };
+
+    /// <summary>Fichiers ou dossiers du PC, vers une soundboard existante ou une nouvelle.</summary>
+    void AddPaths(Profile? p, IEnumerable<string> paths, string name = "")
+    {
+        var list = paths.ToList();
+        var files = list.SelectMany(f => Directory.Exists(f) ? Directory.EnumerateFiles(f).Order() : new[] { f }.AsEnumerable())
+            .Where(f => Audio.Contains(Path.GetExtension(f).ToLowerInvariant())).ToList();
+        if (files.Count == 0) { Say("Aucun son reconnu. Formats : mp3, wav, ogg, opus, flac, m4a, aac, wma."); return; }
+        bool made = p == null;
+        if (p == null)
+        {
+            if (name.Trim() == "" && list.Count == 1 && Directory.Exists(list[0])) name = Path.GetFileName(list[0].TrimEnd('\\'));
+            p = Sync.Create(cfg, name, new());
+        }
+        int n = Sync.AddFiles(p, files).Count;
+        Sync.Apply(cfg, Seen);
+        Publish();
+        if (made) window?.Send(new { t = "open", p.id, fresh = name.Trim() == "" });
+        Say(n == 0 ? "Ces sons y sont déjà." : $"{n} son{(n > 1 ? "s ajoutés" : " ajouté")} à « {p.n} ».");
+        Flush();
+        saveSoon.Start();
     }
     public void ToggleQuiet()
     {
@@ -280,14 +346,15 @@ sealed class App : ApplicationContext, IOutput
         saveSoon.Start();
         Demo();
     }
-    public void StopSounds() => soundpad.Stop();
-    public void SelectCategory(string category) { if (category != "") soundpad.Select(category); }
+    public void StopSounds() { player.Stop(); if (WithPad) soundpad.Stop(); }
+    public void SelectCategory(string category) { if (category != "" && WithPad) soundpad.Select(category); }
     public void SystemMute() => Native.Press(0xAD, true);
     public void SelectorOpen(bool open) => input.Logic.SelectorOpen = open;
     public void ForceRelease() => input.Logic.ForceRelease();
     public void ActiveChanged()
     {
         cfg.Act = engine.Active?.id ?? -1;
+        if (!WithPad) player.Warm(cfg.S.@out != "mic", cfg.S.@out != "speakers" ? cfg.S.cable : "");
         Journal.Add($"soundboard : {engine.Active?.n}");
         window?.Send(new { t = "live", k = "ok", id = cfg.Act });
         Keys();
@@ -348,10 +415,20 @@ sealed class App : ApplicationContext, IOutput
             case "save":
                 var s = m.GetProperty("S").Deserialize<Settings>(Json.Options)!;
                 var p = m.GetProperty("P").Deserialize<List<Profile>>(Json.Options)!;
-                string Contents() => Json.Write(cfg.P.Select(q => q.own));
+                string Contents() => Json.Write(cfg.P.Select(q => new { q.own, q.add }));
                 var own = Contents();
-                Sync.Accept(cfg, s, p, now);
-                if (s.fill && soundpad.IsLinked)
+                var src = cfg.S.src;
+                Sync.Accept(cfg, s, p, s.src == "solo" ? Snapshot.Empty : now);
+                player.Volume = s.myVol;
+                if (s.src != src)
+                {
+                    Journal.Add("mode " + s.src);
+                    StopSounds();
+                    Sync.Apply(cfg, Seen);
+                    Flush();
+                    own = "";
+                }
+                else if (s.fill && WithPad)
                 {
                     string Keys() => Json.Write(cfg.P.Select(q => new { q.s, q.m }));
                     var before = Keys();
@@ -367,11 +444,14 @@ sealed class App : ApplicationContext, IOutput
                 break;
             case "use": engine.Choose(m.GetProperty("id").GetInt32()); break;
             case "move": MoveSound(m); break;
+            case "drop": AddPaths(cfg.P.FirstOrDefault(x => x.id == m.GetProperty("id").GetInt32()), window!.Dropped); break;
+            case "newfiles": if (PickFiles("Nouvelle soundboard") is { Length: > 0 } chosen) AddPaths(null, chosen, m.GetProperty("name").GetString()!); break;
+            case "outs": Task.Run(() => { var list = Player.Outputs(); ui.Post(_ => window?.Send(new { t = "outs", list }), null); }); break;
             case "apps": window?.Send(new { t = "apps", list = Foreground.Windows().Select(a => new { n = a.Name, w = a.Title }) }); break;
             case "admin": RestartAsAdmin(); break;
             case "reset":
                 cfg.S = new(); cfg.P.Clear();  cfg.Seen.Clear(); cfg.NextId = 0; cfg.Act = -1;
-                Sync.Apply(cfg, now);
+                Sync.Apply(cfg, Seen);
                 Publish();
                 saveSoon.Start();
                 break;
@@ -383,7 +463,7 @@ sealed class App : ApplicationContext, IOutput
                 break;
             case "new":
                 var made = Sync.Create(cfg, m.GetProperty("name").GetString()!, m.GetProperty("urls").Deserialize<List<string>>()!);
-                Sync.Apply(cfg, now);
+                Sync.Apply(cfg, Seen);
                 Publish();
                 window?.Send(new { t = "open", made.id });
                 saveSoon.Start();
@@ -391,7 +471,7 @@ sealed class App : ApplicationContext, IOutput
                 break;
             case "mirror": if (Own(m) is { } copy) Mirror(copy); break;
             case "delete": if (Own(m) is { } gone) { cfg.P.Remove(gone); Publish(); saveSoon.Start(); } break;
-            case "add": if (cfg.P.FirstOrDefault(x => x.id == m.GetProperty("id").GetInt32()) is { own: null } board) soundpad.AddSounds(board.cat, m.GetProperty("urls").Deserialize<List<string>>()!); break;
+            case "add": if (cfg.P.FirstOrDefault(x => x.id == m.GetProperty("id").GetInt32()) is { own: null } board) AddPaths(board, m.GetProperty("urls").Deserialize<List<string>>()!); break;
             case "files": AddFiles(m.GetProperty("id").GetInt32()); break;
             case "startup": Program.AtStartup = m.GetProperty("on").GetBoolean(); break;
             case "checking": checking = m.GetProperty("on").GetBoolean(); listen.Enabled = checking; Journal.Add("vérification " + (checking ? "ouverte" : "fermée")); break;
@@ -411,17 +491,21 @@ sealed class App : ApplicationContext, IOutput
         Profile? Find(string name) => cfg.P.FirstOrDefault(x => x.id == m.GetProperty(name).GetInt32());
         var label = m.GetProperty("label").GetString()!;
         if (Find("from") is not { } from || Find("to") is not { } to || from == to || !from.urls.TryGetValue(label, out var url)) return;
-        bool copy = m.GetProperty("copy").GetBoolean() || to.own != null && from.own == null;
+        bool ours = from.own != null || from.add.Contains(url), local = from.add.Contains(url); // ours : rien à retirer dans Soundpad
+        bool copy = m.GetProperty("copy").GetBoolean() || !ours && (to.own != null || !CanWrite);
         void Done()
         {
-            if (!copy && from.own != null) from.own = from.own.Where(u => u != url).ToList();
-            if (to.own != null && !to.own.Contains(url)) to.own = to.own.Append(url).ToList();
-            Sync.Apply(cfg, now);
+            var rest = Seen; // retiré d'ici avant de relire, sinon il compterait comme un son de Soundpad
+            if (local || to.own == null && !CanWrite) Sync.AddFiles(to, new[] { url });
+            else if (to.own != null && !to.own.Contains(url)) to.own = to.own.Append(url).ToList();
+            if (!copy) Sync.Remove(cfg, from, url, rest);
+            Sync.Apply(cfg, rest);
             Publish();
+            Flush();
             saveSoon.Start();
             Say(copy ? $"Ajouté à « {to.n} »." : $"Déplacé dans « {to.n} ».");
         }
-        if (to.own != null) Done();
+        if (to.own != null || !CanWrite || local) Done();
         else soundpad.Move(copy || from.own != null ? "" : from.cat, to.cat, url, label, ok => { if (ok) ui.Post(_ => Done(), null); });
     }
 
@@ -434,7 +518,7 @@ sealed class App : ApplicationContext, IOutput
         soundpad.Create(p.n, p.own!.ToList(), ok => ui.Post(_ =>
         {
             if (ok && p.own != null) Sync.Link(cfg, p);
-            Sync.Apply(cfg, now);
+            Sync.Apply(cfg, Seen);
             Publish();
             saveSoon.Start();
         }, null));
@@ -486,7 +570,8 @@ sealed class App : ApplicationContext, IOutput
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Say("Import annulé : la copie de sécurité a échoué."); return false; }
         c.Done = true;
         cfg = c;
-        if (soundpad.IsLinked) Sync.Apply(cfg, now);
+        if (soundpad.IsLinked) Sync.Apply(cfg, Seen);
+        player.Volume = cfg.S.myVol;
         Publish();
         saveSoon.Start();
         Say("Réglages importés. Les anciens sont gardés dans « donnees ».");
@@ -497,12 +582,13 @@ sealed class App : ApplicationContext, IOutput
 
     void AddFiles(int id)
     {
-        if (cfg.P.FirstOrDefault(x => x.id == id) is not { } p || window == null) return;
-        using var pick = new OpenFileDialog { Multiselect = true, Title = "Ajouter des sons à " + p.n, Filter = "Sons|*.aac;*.flac;*.m4a;*.mp3;*.ogg;*.opus;*.wav;*.wma" };
-        if (pick.ShowDialog(window) != DialogResult.OK) return;
-        soundpad.AddSounds(p.own == null ? p.cat : "", pick.FileNames);
-        p.own?.AddRange(pick.FileNames.Except(p.own));
-        saveSoon.Start();
+        if (cfg.P.FirstOrDefault(x => x.id == id) is { } p && PickFiles("Ajouter des sons à " + p.n) is { Length: > 0 } files) AddPaths(p, files);
+    }
+
+    string[] PickFiles(string title)
+    {
+        using var pick = new OpenFileDialog { Multiselect = true, Title = title, Filter = "Sons|" + string.Join(';', Audio.Select(x => "*" + x)) };
+        return pick.ShowDialog(window) == DialogResult.OK ? pick.FileNames : Array.Empty<string>();
     }
 
     /// <summary>« Voir sur l'écran » : montre le vrai affichage deux secondes.</summary>
@@ -518,20 +604,13 @@ sealed class App : ApplicationContext, IOutput
     internal Config Config => cfg;
     internal Engine Engine => engine;
     internal bool Linked => soundpad.IsLinked;
+    internal Player Player => player;
     internal void Republish() => Publish();
 
-    static Icon MakeIcon()
+    static Icon LoadIcon(int size)
     {
-        using var b = new Bitmap(32, 32);
-        using (var g = Graphics.FromImage(b))
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            using var red = new SolidBrush(Color.FromArgb(220, 38, 56));
-            g.FillEllipse(red, 1, 1, 30, 30);
-            using var pen = new Pen(Color.White, 4) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-            g.DrawLine(pen, 16, 6, 16, 15);
-        }
-        return Icon.FromHandle(b.GetHicon());
+        using var file = typeof(App).Assembly.GetManifestResourceStream("SoundKnob.ico")!;
+        return new Icon(file, size, size);
     }
 
     protected override void ExitThreadCore()
@@ -543,6 +622,7 @@ sealed class App : ApplicationContext, IOutput
         if (saveSoon.Enabled) store.Save(cfg);
         input.Dispose();
         soundpad.Dispose();
+        player.Dispose();
         foreach (var o in overlays) o.Dispose();
         window?.Dispose();
         base.ExitThreadCore();

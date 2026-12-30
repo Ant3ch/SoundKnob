@@ -11,13 +11,25 @@ public static class Sync
 
     public static void Apply(Config cfg, Snapshot now)
     {
+        if (ReferenceEquals(now, Snapshot.Empty)) // Soundpad jamais vu, ou mis de côté : on garde ce qu'on sait
+        {
+            foreach (var p in cfg.P) Update(p, p.own != null ? Custom(cfg, p, now.Library) : Known(p), cfg.S);
+            return;
+        }
         var cats = now.Cats;
         bool first = cfg.Seen.Count == 0;
         bool hadKeys = cfg.P.Any(p => p.hk.Count > 0);
         FollowRenames(cfg, cats);
+        // Arrivés dans Soundpad : c'est lui qui en a la charge, y compris pour les retirer.
+        var pending = Pending(cfg);
         foreach (var p in cfg.P)
         {
-            var c = p.own != null ? Custom(p, now.Library) : cats.FirstOrDefault(x => x.Name == p.cat);
+            var there = p.own != null ? now.Library : cats.FirstOrDefault(x => x.Name == p.cat)?.Sounds;
+            if (there != null) p.add.RemoveAll(u => there.Any(s => Same(s.Url, u)));
+        }
+        foreach (var p in cfg.P)
+        {
+            var c = p.own != null ? Custom(cfg, p, now.Library, pending) : cats.FirstOrDefault(x => x.Name == p.cat);
             p.miss = c == null;
             if (c != null) Update(p, c, cfg.S);
         }
@@ -35,13 +47,26 @@ public static class Sync
         if (!cfg.Done && !hadKeys && cfg.S.padOn == "off" && cfg.P.Any(p => p.hk.Count > 0)) cfg.S.padOn = "on";
     }
 
-    static Category Custom(Profile p, IReadOnlyList<Sound> library)
+    static bool Same(string a, string b) => a.Equals(b, StringComparison.OrdinalIgnoreCase);
+    static HashSet<string> Pending(Config cfg) => cfg.P.SelectMany(p => p.add).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Son qui n'est pas dans Soundpad : son nom ici, sinon celui du fichier.</summary>
+    static Sound Local(Profile p, string url) =>
+        new(0, p.urls.FirstOrDefault(e => Same(e.Value, url)).Key ?? Path.GetFileNameWithoutExtension(url), url);
+
+    /// <summary>Le contenu Soundpad d'une soundboard tel qu'il a été vu la dernière fois.</summary>
+    static Category Known(Profile p) => new(0, p.cat, p.all.Where(l => p.urls.ContainsKey(l) && !p.add.Any(u => Same(u, p.urls[l])))
+        .Select(l => new Sound(0, l, p.urls[l], p.hk.GetValueOrDefault(l, ""))).ToList(), p.sp, p.up);
+
+    static Category Custom(Config cfg, Profile p, IReadOnlyList<Sound> library, HashSet<string>? pending = null)
     {
-        var byUrl = library.GroupBy(s => s.Url).ToDictionary(g => g.Key, g => g.First());
+        if (library.Count == 0) return new Category(0, p.n, p.own!.Select(u => Local(p, u)).ToList());
+        pending ??= Pending(cfg);
+        var byUrl = library.GroupBy(s => s.Url, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         // Réglages venus d'un autre PC : les dossiers changent, pas le nom des fichiers.
         var byName = library.GroupBy(s => Path.GetFileName(s.Url), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-        if (library.Count > 0) p.own = p.own!.Select(u => !byUrl.ContainsKey(u) && byName.TryGetValue(Path.GetFileName(u), out var s) ? s.Url : u).Distinct().ToList();
-        return new Category(0, p.n, p.own!.Where(byUrl.ContainsKey).Select(u => byUrl[u]).ToList());
+        p.own = p.own!.Select(u => !byUrl.ContainsKey(u) && !pending.Contains(u) && byName.TryGetValue(Path.GetFileName(u), out var s) ? s.Url : u).Distinct().ToList();
+        return new Category(0, p.n, p.own!.Where(u => byUrl.ContainsKey(u) || pending.Contains(u)).Select(u => byUrl.GetValueOrDefault(u) ?? Local(p, u)).ToList());
     }
 
     public static Profile Create(Config cfg, string name, List<string> urls)
@@ -52,6 +77,25 @@ public static class Sync
         var made = new Profile { id = id, n = name, own = urls, i = Icons[id % 8], c = Colors[id % 8] };
         cfg.P.Insert(cfg.P.FindLastIndex(p => !p.off) + 1, made);
         return made;
+    }
+
+    /// <summary>Retire un son qui n'appartient pas à Soundpad.</summary>
+    public static void Remove(Config cfg, Profile p, string url, Snapshot now)
+    {
+        var rest = p.own == null ? Known(p) : null;
+        p.own = p.own?.Where(u => !Same(u, url)).ToList();
+        p.add.RemoveAll(u => Same(u, url));
+        Update(p, rest ?? Custom(cfg, p, now.Library), cfg.S);
+    }
+
+    /// <summary>Ajoute des fichiers du PC. Rend ceux qui sont vraiment nouveaux.</summary>
+    public static List<string> AddFiles(Profile p, IEnumerable<string> files)
+    {
+        var have = (p.own ?? p.urls.Values.ToList()).Concat(p.add).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var fresh = files.Where(have.Add).ToList();
+        p.add.AddRange(fresh);
+        p.own?.AddRange(fresh);
+        return fresh;
     }
 
     /// <summary>La soundboard personnalisée existe maintenant dans Soundpad : elle suit sa catégorie.</summary>
@@ -80,6 +124,9 @@ public static class Sync
 
     public static void Update(Profile p, Category c, Settings s)
     {
+        var names = new HashSet<string>();
+        var more = p.add.Where(u => c.Sounds.All(x => !Same(x.Url, u))).Select(u => Local(p, u));
+        c = c with { Sounds = c.Sounds.Concat(more).Select(x => x with { Label = Category.Unique(x.Label, names) }).ToList() };
         var labels = c.Sounds.Select(x => x.Label).ToHashSet();
         // Son renommé dans Soundpad : la touche suit le fichier.
         string Follow(string label)
@@ -136,12 +183,18 @@ public static class Sync
             if (!known.Remove(e.id, out var p)) continue;
             if (cats.All(c => c.Name != e.cat)) e.cat = p.cat; // catégorie inconnue de Soundpad : on garde la bonne
             bool moved = p.cat != e.cat;
-            (p.n, p.i, p.c, p.cat, p.x, p.y, p.z, p.Aspect, p.img, p.off) = (e.n, e.i, e.c, e.cat, e.x, e.y, e.z, e.Aspect, e.img, e.off);
+            (p.n, p.i, p.c, p.cc, p.cat, p.x, p.y, p.z, p.Aspect, p.img, p.off) = (e.n, e.i, e.c, e.cc, e.cat, e.x, e.y, e.z, e.Aspect, e.img, e.off);
             if (e.s.Length == 9) p.s = e.s;
             p.m = e.m ?? new();
             p.g = e.g ?? new();
             if (moved && cats.FirstOrDefault(c => c.Name == p.cat) is { } c2) { p.miss = false; Update(p, c2, s); }
-            if (p.own != null && e.own != null && !p.own.SequenceEqual(e.own)) { p.own = e.own; Update(p, Custom(p, now.Library), s); }
+            if (p.own != null && e.own != null && !p.own.SequenceEqual(e.own)) { p.own = e.own; p.add.RemoveAll(u => !e.own.Contains(u)); Update(p, Custom(cfg, p, now.Library), s); }
+            else if (p.own == null && p.add.Any(u => !e.add.Contains(u)))
+            {
+                var rest = Known(p);
+                p.add.RemoveAll(u => !e.add.Contains(u));
+                Update(p, rest, s);
+            }
             order.Add(p);
         }
         order.AddRange(known.Values);

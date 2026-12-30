@@ -26,9 +26,9 @@ sealed class TestRun(string folder, App app, bool fake)
         using var back = new Back { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = Zone, BackColor = Color.FromArgb(58, 110, 92), ShowInTaskbar = false };
         try
         {
-            for (int k = 0; k < 100 && !(app.Linked && app.Config.P.Count > 0); k++) await Task.Delay(50);
+            for (int k = 0; k < (Environment.GetEnvironmentVariable("SK_PART") == "f" ? 10 : 100) && !(app.Linked && app.Config.P.Count > 0); k++) await Task.Delay(50);
             log.Add($"Soundpad relié : {app.Linked}, {app.Config.P.Count} catégories, sur le knob : {string.Join(", ", app.Config.P.Where(p => !p.off).Select(p => $"{p.n} ({p.t})"))}");
-            if (fake) { await (Environment.GetEnvironmentVariable("SK_PART") switch { "c" => Moves(log), "d" => Extras(log), _ => Many(log) }); goto end; }
+            if (fake) { await (Environment.GetEnvironmentVariable("SK_PART") switch { "c" => Moves(log), "d" => Extras(log), "e" => Alone(log), "f" => Late(log), _ => Many(log) }); goto end; }
             if (Environment.GetEnvironmentVariable("SK_PART") == "b") goto partB;
             var boot = System.Diagnostics.Stopwatch.StartNew();
             while (!app.Overlays[0].Warm && boot.ElapsedMilliseconds < 8000) await Task.Delay(20);
@@ -252,5 +252,121 @@ sealed class TestRun(string folder, App app, bool fake)
         log.Add("bouton proposé : " + await w.Run("!!document.querySelector('[data-do=admin]')"));
         log.Add($"nos propres droits lus : {Foreground.IsElevated(Environment.ProcessId)} (attendu {Environment.IsPrivilegedProcess}) ; programmes administrateur vus : {string.Join(", ", System.Diagnostics.Process.GetProcesses().Where(p => p.SessionId > 0 && Foreground.IsElevated(p.Id)).Select(p => p.ProcessName).Distinct().Take(8))}");
         log.Add("erreurs : " + await w.Run("JSON.stringify(window.__err||[])") + await app.Overlays[0].Run("JSON.stringify(window.__err||[])"));
+    }
+
+    /// <summary>Sans Soundpad : lecteur, dépôt de fichiers, retour de la synchro, apparence sur mesure. Casque à zéro.</summary>
+    async Task Alone(List<string> log)
+    {
+        var sounds = Environment.GetEnvironmentVariable("SK_SONS")!;
+        var ended = new List<string>(); app.Player.Ended += x => { lock (ended) ended.Add(x); }; app.Player.Failed += x => { lock (ended) ended.Add("ÉCHEC " + x); };
+        string Heard() { lock (ended) { var x = string.Join(" ; ", ended); ended.Clear(); return x == "" ? "rien" : x; } }
+        app.Config.S.myVol = 0; app.Player.Volume = 0; app.Config.S.@out = "both"; app.Republish();
+        var w = app.OpenSettings(quiet: true); await Loaded(w);
+        int n = 1;
+        async Task Do(string js, int wait = 500) { await w.Run(js); await Task.Delay(wait); using var f = File.Create(Path.Combine(folder, $"b{n++:00}.png")); await w.Snapshot(f); }
+        async Task Over(string name) { app.OnInput(new(InputKind.Notch, 1, Held: true)); await Task.Delay(500); using (var f = File.Create(Path.Combine(folder, name))) await app.Overlays[0].Snapshot(f); app.OnInput(new(InputKind.Release)); await Task.Delay(700); }
+        Task<string> Q(string js) => w.Run(js);
+        Task Drop(string selector, params string[] files) => this.Drop(w, selector, files);
+        await Do("document.querySelector('[data-do=skip]').click();P.slice(0,3).forEach(q=>q.off=false);save();sons()", 800);
+        var files = Directory.GetFiles(sounds).Where(f => !f.EndsWith(".png")).Order().ToArray();
+        log.Add("fichiers : " + string.Join(", ", files.Select(Path.GetFileName)));
+
+        log.Add("— SoundKnob seul, Soundpad ouvert");
+        await Do("document.querySelector('[data-view=regl]').click();document.querySelector('[data-pg=sons]').click()", 700);
+        await Do("{const e=document.querySelector('[data-s=src]');e.value='solo';e.dispatchEvent(new Event('change',{bubbles:true}))}", 900);
+        log.Add($"mode {app.Config.S.src}, état affiché {await Q("document.querySelector('#link').textContent")}, soundboards gardées {app.Config.P.Count(p => !p.miss)}, sorties proposées {await Q("OUTS.length")}");
+        await Q("document.querySelector('[data-view=sons]').click();cur=0;sons()");
+        await Drop("#list", files[0], files[1]);
+        var cat = app.Config.P[0];
+        log.Add($"dépôt sur « {cat.n} » : ajoutés {string.Join(", ", cat.add.Select(Path.GetFileName))}, sons {cat.t}");
+        await Drop("#cats .new", files);
+        var own = app.Config.P.FirstOrDefault(p => p.own != null);
+        log.Add($"dépôt sur « Nouvelle soundboard » : {own?.n}, {own?.t} sons, touches {string.Join("|", own?.s ?? [])}"); await Do("1");
+        await Q("closePop()");
+        await Drop("#cats .new", sounds);
+        log.Add("dépôt d'un dossier : " + (app.Config.P.LastOrDefault(p => p.own != null && p != own) is { } d ? $"{d.n}, {d.t} sons" : "rien")); await Q("closePop()");
+        if (own == null) return;
+        foreach (var label in own.all.ToList()) { app.Play(own, label); await Task.Delay(1300); log.Add($"  lu « {label} » : {Heard()}"); }
+
+        log.Add("— envoi vers les amis");
+        var cable = Player.Outputs().LastOrDefault(x => x.Contains("Voicemeeter Input") || x.Contains("CABLE Input")) ?? "";
+        if (cable != "")
+        {
+            app.Config.S.cable = cable;
+            float peak = 0; using var all = new NAudio.CoreAudioApi.MMDeviceEnumerator();
+            using var dev = all.EnumerateAudioEndPoints(NAudio.CoreAudioApi.DataFlow.Render, NAudio.CoreAudioApi.DeviceState.Active).First(x => x.FriendlyName == cable);
+            app.Play(own, own.all[0]);
+            for (int k = 0; k < 24; k++) { await Task.Delay(50); peak = Math.Max(peak, dev.AudioMeterInformation.MasterPeakValue); }
+            log.Add($"{cable} : niveau mesuré {peak:0.000}, {Heard()}");
+            app.Config.S.cable = "Sortie débranchée"; app.Play(own, own.all[0]); await Task.Delay(1300); log.Add("sortie disparue : " + Heard()); app.Config.S.cable = "";
+        }
+        app.Play(own, own.all[0]); await Task.Delay(150); app.Play(own, own.all[1]); await Task.Delay(1300); log.Add("son relancé pendant un autre : " + Heard());
+        app.Play(own, own.all[0]); await Task.Delay(200); app.StopSounds(); await Task.Delay(1200); log.Add("tout couper : " + Heard());
+        var gone = own.all[0]; var kept = own.urls[gone]; own.urls[gone] = @"C:\ancien dossier\" + Path.GetFileName(kept); app.Play(own, gone); await Task.Delay(1300); log.Add("fichier déplacé, retrouvé par son nom : " + Heard()); own.urls[gone] = kept;
+        own.urls["Perdu"] = @"C:\nulle part\perdu.mp3"; app.Play(own, "Perdu"); await Task.Delay(300); log.Add("fichier perdu : " + Heard()); own.urls.Remove("Perdu");
+        for (int k = 0; k < 3; k++) app.OnInput(new(InputKind.Volume, 1));
+        log.Add($"volume sans Soundpad : {app.Config.S.myVol}"); app.Config.S.myVol = 0; app.Player.Volume = 0; app.Republish();
+
+        log.Add("— retour de la synchro");
+        await Q("S.src='pad';save()"); await Task.Delay(3500);
+        log.Add($"mode {app.Config.S.src} ; « {cat.n} » : {cat.t} sons, en attente {cat.add.Count} ; « {own.n} » : {own.t} sons, en attente {own.add.Count}, noms {string.Join(", ", own.all)}, touches {string.Join("|", own.s)}");
+        await Q($"cur=P.findIndex(q=>q.id=={cat.id});sons()"); await Drop("#list", files[2]); await Task.Delay(2500);
+        log.Add($"dépôt avec Soundpad ouvert : {cat.t} sons, en attente {cat.add.Count}"); await Do("$('#rows').scrollTop=9999");
+
+        log.Add("— apparence");
+        var png = Directory.GetFiles(sounds, "*.png")[0];
+        await Drop("#list", png); log.Add($"image déposée sur « {cat.n} » : {cat.img.Length > 100}"); await Do("document.querySelector('#list [data-menu]').click()"); await Q("closePop()");
+        await Do("document.querySelector('[data-view=regl]').click();document.querySelector('[data-pg=ecran]').click()", 700);
+        await Over("a01.png");
+        await Q("document.querySelector('[data-acc=\"#3fb950\"]').click()"); await Task.Delay(500); await Over("a02.png");
+        await Q("S.quiet=true;save()"); await Task.Delay(500); await Over("a03.png"); await Q("S.quiet=false;save()");
+        await Drop("#form", png); log.Add($"image de fond : {app.Config.S.bgi.Length > 100}"); await Over("a04.png");
+        await Q("S.bgi='';save();regl();cssOpen=true;regl()");
+        int c = 5;
+        foreach (var name in new[] { "Néon", "Dégradé", "Papier", "Images rondes", "Sans fond" })
+        {
+            await Q($"{{const e=document.querySelector('[data-cssx]');e.value='{name}';e.dispatchEvent(new Event('change',{{bubbles:true}}))}}"); await Task.Delay(500); await Over($"a{c++:00}.png");
+        }
+        await Do("document.querySelector('#form').scrollTop=9999");
+        await Q("S.css='} .pane { color: ';save()"); await Task.Delay(400); app.OnInput(new(InputKind.Notch, 1, Held: true)); await Task.Delay(400); log.Add("CSS cassé, sélecteur toujours visible : " + app.Overlays[0].OnScreen); app.OnInput(new(InputKind.Release));
+        await Q("S.css='';S.style='rythme';S.layout='band';save()"); await Task.Delay(500); await Drop("#form", png); await Over("a10.png");
+        log.Add("erreurs : " + await Q("JSON.stringify(window.__err||[])") + await app.Overlays[0].Run("JSON.stringify(window.__err||[])"));
+    }
+
+    /// <summary>Vrai dépôt, avec de vrais chemins, comme depuis l'Explorateur.</summary>
+    async Task Drop(SettingsWindow w, string selector, params string[] files)
+        {
+            var at = System.Text.Json.JsonDocument.Parse(await w.Run($"(()=>{{const r=document.querySelector({Json.Write(selector)}).getBoundingClientRect();return[r.x+r.width/2,r.y+r.height/2]}})()")).RootElement;
+            foreach (var type in new[] { "dragEnter", "dragOver", "drop" })
+                await w.Cdp("Input.dispatchDragEvent", Json.Write(new { type, x = at[0].GetDouble(), y = at[1].GetDouble(), data = new { items = Array.Empty<object>(), files, dragOperationsMask = 1 } }));
+            await Task.Delay(900);
+        }
+
+    /// <summary>Premier lancement sans Soundpad, puis il s'ouvre, puis il se ferme.</summary>
+    async Task Late(List<string> log)
+    {
+        var ended = new List<string>(); app.Player.Ended += x => { lock (ended) ended.Add(x); }; app.Player.Failed += x => { lock (ended) ended.Add("ÉCHEC " + x); };
+        string Heard() { lock (ended) { var x = string.Join(" ; ", ended); ended.Clear(); return x == "" ? "rien" : x; } }
+        app.Config.S.myVol = 0; app.Player.Volume = 0; app.Republish();
+        var w = app.OpenSettings(quiet: true); await Loaded(w);
+        int n = 1;
+        async Task Shot() { using var f = File.Create(Path.Combine(folder, $"b{n++:00}.png")); await w.Snapshot(f); }
+        var files = Directory.GetFiles(Environment.GetEnvironmentVariable("SK_SONS")!).Where(f => !f.EndsWith(".png")).Order().ToArray();
+        log.Add("accueil : " + await w.Run("document.querySelector('#hello').innerText")); await Shot();
+        await Drop(w, "#hello", files[..3]); await Shot();
+        var own = app.Config.P.Single();
+        log.Add($"dépôt pendant l'accueil : {own.n}, {own.t} sons ; étape {await w.Run("step")} ; mode {app.Config.S.src}");
+        await w.Run("document.querySelector('[data-do=skip]').click()"); await Task.Delay(400); await Shot();
+        app.OnInput(new(InputKind.Key, Key: "1")); await Task.Delay(2500); log.Add("touche 1 : " + Heard());
+        await w.Run("S.src='pad';save()"); await Task.Delay(500); log.Add("état : " + await w.Run("document.querySelector('#link').textContent"));
+        for (int k = 0; k < 400 && !app.Linked; k++) await Task.Delay(50);
+        await Task.Delay(3500);
+        log.Add($"Soundpad ouvert : {await w.Run("document.querySelector('#link').textContent")}, {app.Config.P.Count} soundboards, la mienne {own.t} sons, en attente {own.add.Count}, touches {string.Join("|", own.s)}, encore sur le knob {!own.off}"); await Shot();
+        app.OnInput(new(InputKind.Key, Key: "2")); await Task.Delay(1300); log.Add("touche 2, jouée par Soundpad seulement : " + Heard());
+        for (int k = 0; k < 600 && app.Linked; k++) await Task.Delay(50);
+        await Task.Delay(500);
+        log.Add($"Soundpad fermé : {await w.Run("document.querySelector('#link').textContent")}, {app.Config.P.Count(p => !p.miss)} soundboards, la mienne {own.t} sons");
+        app.OnInput(new(InputKind.Key, Key: "3")); await Task.Delay(1700); log.Add("touche 3, jouée par SoundKnob : " + Heard());
+        log.Add("erreurs : " + await w.Run("JSON.stringify(window.__err||[])"));
     }
 }
