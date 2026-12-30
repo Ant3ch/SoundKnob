@@ -48,6 +48,18 @@ Check("Un geste, trois tours", (r = Spin(s => { s.crans = 2; s.gap = 0; s.burst 
     e.Key("F5"); Check("touche pour y aller", e.Active!.id == 1);
     e.Configure(s, new(), -1); o.Last = ""; e.Notch(1, true, 90000); Check("knob vide : signalé", o.Last.Contains("empty"));
 }
+{   // volume des sons : touche tenue, le knob ne change ni la soundboard ni le volume du PC
+    foreach (var mode in new[] { "press", "always", "hold", "click" })
+    {
+        var ev = new List<InputEvent>(); var l = new InputLogic(ev.Add) { Config = InputConfig.Empty with { Mode = mode, OwnClick = true, VolCode = "AltRight" } };
+        l.OnKey(0xA5, 0x38, true, true, false, 0);
+        l.OnReport(0xE9, 10); bool hidden = l.OnKey(0xAF, 0, false, true, true, 12); l.OnReport(0, 14); l.OnReport(0xEA, 40);
+        Check("volume des sons " + mode, hidden && ev.Count == 2 && ev.All(x => x.Kind == InputKind.Volume) && ev[0].Dir == 1 && ev[1].Dir == -1, string.Join(' ', ev));
+        l.OnReport(0, 42); l.OnKey(0xA5, 0x38, true, false, false, 60); ev.Clear();
+        Check("touche relâchée : libre " + mode, l.Idle);
+        l.OnReport(0xE9, 500); Check("puis usage normal " + mode, ev.All(x => x.Kind == InputKind.Notch) && ev.Count == (mode == "always" ? 1 : 0), string.Join(' ', ev));
+    }
+}
 {   // touches
     var o = new Fake(); var e = new Engine(o); var s = new Settings();
     e.Configure(s, Fake.Profiles(3), 1);

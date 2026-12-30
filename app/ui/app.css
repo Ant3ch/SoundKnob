@@ -123,3 +123,5 @@ input[type=text]{height:32px;border-radius:4px;border:1px solid var(--line);back
 #kh{display:flex;align-items:center;gap:2px}#kh.ask,#pop em{color:var(--acc);font-style:normal}
 #pop.menu .lb{display:flex;align-items:center;gap:2px}#pop.menu{width:250px}
 #toast{max-width:min(560px,calc(100vw - 40px))}
+
+.word p{white-space:pre-line;color:inherit;line-height:1.5}#pop .gm .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#pop .gm .ib{margin-left:auto}#pop.menu .gm{padding-left:16px}

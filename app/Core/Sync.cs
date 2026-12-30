@@ -139,6 +139,7 @@ public static class Sync
             (p.n, p.i, p.c, p.cat, p.x, p.y, p.z, p.Aspect, p.img, p.off) = (e.n, e.i, e.c, e.cat, e.x, e.y, e.z, e.Aspect, e.img, e.off);
             if (e.s.Length == 9) p.s = e.s;
             p.m = e.m ?? new();
+            p.g = e.g ?? new();
             if (moved && cats.FirstOrDefault(c => c.Name == p.cat) is { } c2) { p.miss = false; Update(p, c2, s); }
             if (p.own != null && e.own != null && !p.own.SequenceEqual(e.own)) { p.own = e.own; Update(p, Custom(p, now.Library), s); }
             order.Add(p);

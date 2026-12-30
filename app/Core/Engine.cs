@@ -142,7 +142,7 @@ public sealed class Engine(IOutput output)
         output.Show(new { t = "cancel", sel = Sel, turn });
     }
 
-    /// <summary>Choisit une soundboard depuis la fenêtre.</summary>
+    /// <summary>Choisit une soundboard depuis la fenêtre, ou parce que son jeu est passé devant.</summary>
     public void Choose(int id)
     {
         int index = list.FindIndex(p => p.id == id);

@@ -106,7 +106,9 @@ public sealed class SoundpadClient : IDisposable
     public event Action<bool>? Linked;               // connexion établie ou perdue
     public event Action<Snapshot>? Changed;          // contenu modifié
     public event Action<string>? Failed;             // message lisible
+    public event Action<int>? VolumeSet;             // volume des sons, 0 à 100
     public bool IsLinked { get; private set; }
+    int nudge;
 
     public SoundpadClient(string pipeName = "sp_remote_control", double pollMs = 1500)
     {
@@ -321,6 +323,21 @@ public sealed class SoundpadClient : IDisposable
     /// <summary>Tout le contenu de Soundpad, sans tenir compte de l'ordre ; « moins » ce son dans cette catégorie.</summary>
     string Contents(Category? minus = null, Sound? sound = null) =>
         string.Join('\n', cats.Select(c => c.Name + "\t" + string.Join('\t', c.Sounds.Where(s => c != minus || s != sound).Select(s => s.Url).Order(StringComparer.Ordinal)))) + "\n\n" + string.Join('\t', library.Select(s => s.Url).Order(StringComparer.Ordinal));
+
+    /// <summary>Monte ou baisse le volume d'écoute. Les crans arrivés entre-temps partent ensemble.</summary>
+    public void Nudge(int by)
+    {
+        Interlocked.Add(ref nudge, by);
+        jobs.Writer.TryWrite(async () =>
+        {
+            int d = Interlocked.Exchange(ref nudge, 0);
+            if (d == 0) return;
+            if (!int.TryParse(await Ask("GetVolume()"), out var v)) { Failed?.Invoke("Soundpad n’a pas donné son volume."); return; }
+            int to = Math.Clamp(v + d, 0, 100);
+            if (to != v && !(await Ask($"SetVolume({to})")).StartsWith("R-200")) { Failed?.Invoke("Soundpad a refusé de changer le volume."); return; }
+            VolumeSet?.Invoke(to);
+        });
+    }
 
     public void Stop() => jobs.Writer.TryWrite(async () => await Ask("DoStopSound()"));
 

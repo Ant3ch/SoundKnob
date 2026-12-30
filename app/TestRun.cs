@@ -28,7 +28,7 @@ sealed class TestRun(string folder, App app, bool fake)
         {
             for (int k = 0; k < 100 && !(app.Linked && app.Config.P.Count > 0); k++) await Task.Delay(50);
             log.Add($"Soundpad relié : {app.Linked}, {app.Config.P.Count} catégories, sur le knob : {string.Join(", ", app.Config.P.Where(p => !p.off).Select(p => $"{p.n} ({p.t})"))}");
-            if (fake) { await (Environment.GetEnvironmentVariable("SK_PART") == "c" ? Moves(log) : Many(log)); goto end; }
+            if (fake) { await (Environment.GetEnvironmentVariable("SK_PART") switch { "c" => Moves(log), "d" => Extras(log), _ => Many(log) }); goto end; }
             if (Environment.GetEnvironmentVariable("SK_PART") == "b") goto partB;
             var boot = System.Diagnostics.Stopwatch.StartNew();
             while (!app.Overlays[0].Warm && boot.ElapsedMilliseconds < 8000) await Task.Delay(20);
@@ -202,6 +202,55 @@ sealed class TestRun(string folder, App app, bool fake)
         log.Add($"entre personnalisées : A {Of("Perso A").t}, B {Of("Perso B").t} (attendu 1, 2)");
         await Do("TRIAL=true;" + Drag("x", "Rage").Replace("=='x'", "==p().all[0]"), 300);
         await w.Run("document.querySelector('[data-view=regl]').click()"); await Do("document.querySelector('[data-pg=knob]').click()");
+        log.Add("erreurs : " + await w.Run("JSON.stringify(window.__err||[])") + await app.Overlays[0].Run("JSON.stringify(window.__err||[])"));
+    }
+
+    /// <summary>Mot d'accueil, volume des sons, soundboard par jeu, jeu en administrateur.</summary>
+    async Task Extras(List<string> log)
+    {
+        File.WriteAllText(Path.Combine(app.DataFolder, "mot.txt"), "Salut l’ami\n\nPremière ligne <b>du mot</b>.\nDeuxième ligne.");
+        var w = app.OpenSettings(quiet: true); await Loaded(w);
+        int n = 1;
+        async Task Do(string js, int wait = 400) { await w.Run(js); await Task.Delay(wait); using var f = File.Create(Path.Combine(folder, $"b{n++}.png")); await w.Snapshot(f); }
+        async Task Over(string name) { using var f = File.Create(Path.Combine(folder, name)); await app.Overlays[0].Snapshot(f); }
+        Task<string> Text() => app.Overlays[0].Run("document.querySelector('#pad').innerText");
+        const string key = "var KD=(code,key)=>document.body.dispatchEvent(new KeyboardEvent('keydown',{code,key,bubbles:true,cancelable:true}));";
+        await Do(key);
+        log.Add("mot d'accueil : " + await w.Run("document.querySelector('.word').innerText"));
+        await Do("document.querySelector('[data-do=wordok]').click()");
+        log.Add("puis accueil normal : " + await w.Run("document.querySelector('#hello h2').innerText"));
+        await w.Run("document.querySelector('[data-do=skip]').click();P.slice(0,3).forEach(q=>q.off=false);save();sons()"); await Task.Delay(600);
+        // volume
+        await Do("document.querySelector('[data-view=regl]').click();document.querySelector('[data-hold=vol]').click()");
+        await Do("KD('AltRight','AltGraph')");
+        log.Add($"touche du volume : {app.Config.S.vol} ({app.Config.S.volC})");
+        int act = app.Engine.Act;
+        for (int k = 0; k < 5; k++) app.OnInput(new(InputKind.Volume, 1));
+        await Task.Delay(600);
+        log.Add($"volume monté de 5 crans depuis 50 : {await Text()} ; soundboard inchangée : {app.Engine.Act == act} ; visible {app.Overlays[0].OnScreen}"); await Over("a1.png");
+        for (int k = 0; k < 30; k++) app.OnInput(new(InputKind.Volume, -1));
+        await Task.Delay(400); log.Add("volume au minimum : " + await Text());
+        await Task.Delay(1900); log.Add($"puis écran libre : {!app.Overlays[0].OnScreen}");
+        app.OnInput(new(InputKind.Peek, 1)); await Task.Delay(500); log.Add("les touches reviennent : " + (await Text()).Contains(app.Engine.Active!.n)); app.OnInput(new(InputKind.Peek, 0)); await Task.Delay(500);
+        // jeu
+        var board = app.Engine.Profiles[2];
+        await w.Run($"document.querySelector('[data-view=sons]').click();cur=P.findIndex(q=>q.id=={board.id});sons();document.querySelector('#list [data-menu]').click()"); await Task.Delay(700);
+        log.Add($"fenêtres proposées : {await w.Run("APPS.length")}");
+        await w.Run("IN.apps({list:[{n:'JeuTest',w:'Mon jeu de test'}]})"); await Do("1");
+        await Do("{const e=document.querySelector('[data-game]');e.value='JeuTest';e.dispatchEvent(new Event('change',{bubbles:true}))}", 700);
+        log.Add($"jeu lié : {string.Join(",", board.g)} ; enregistré après relecture : {string.Join(",", app.Config.P.Single(p => p.id == board.id).g)}");
+        app.OnFront(new(10, "Autre")); log.Add($"autre programme : {app.Engine.Active!.n} (inchangé)");
+        app.OnFront(new(11, "jeutest", Full: true)); await Task.Delay(500); log.Add($"jeu devant : {app.Engine.Active!.n} (attendu {board.n})");
+        app.Engine.Choose(app.Engine.Profiles[0].id); app.OnFront(new(10, "Autre")); app.OnFront(new(11, "JeuTest", Full: true)); log.Add($"retour au jeu après un choix au knob : {app.Engine.Active!.n} (attendu {app.Engine.Profiles[0].n})");
+        app.OnFront(new(12, "JeuTest", Full: true)); log.Add($"jeu relancé : {app.Engine.Active!.n} (attendu {board.n})");
+        await w.Run("document.querySelector('[data-gout]').click()"); await Task.Delay(500); log.Add($"jeu retiré : {app.Config.P.Single(p => p.id == board.id).g.Count == 0}");
+        // administrateur
+        await Task.Delay(1200);
+        app.OnFront(new(13, "PetiteFenetre", true, false)); await Task.Delay(300); log.Add($"fenêtre administrateur qui n'est pas un jeu : {(app.Overlays[0].OnScreen ? "ALERTE" : "rien")}");
+        app.OnFront(new(14, "JeuAdmin", true, true)); await Task.Delay(700); log.Add("jeu administrateur : " + await Text()); await Over("a2.png");
+        await Do("closePop();document.querySelector('[data-view=regl]').click();document.querySelector('[data-pg=app]').click()");
+        log.Add("bouton proposé : " + await w.Run("!!document.querySelector('[data-do=admin]')"));
+        log.Add($"nos propres droits lus : {Foreground.IsElevated(Environment.ProcessId)} (attendu {Environment.IsPrivilegedProcess}) ; programmes administrateur vus : {string.Join(", ", System.Diagnostics.Process.GetProcesses().Where(p => p.SessionId > 0 && Foreground.IsElevated(p.Id)).Select(p => p.ProcessName).Distinct().Take(8))}");
         log.Add("erreurs : " + await w.Run("JSON.stringify(window.__err||[])") + await app.Overlays[0].Run("JSON.stringify(window.__err||[])"));
     }
 }

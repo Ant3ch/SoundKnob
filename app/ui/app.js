@@ -10,7 +10,7 @@ let S=null,P=[],LIB=[],TRIAL=true,HOT={},LINK={},cur=0,active=0,find='',cap=null
 const p=()=>P[cur],real=()=>P.length&&P[0].id>=0;
 function save(){if(!S)return;clearTimeout(saveT);saveT=setTimeout(()=>{saveT=0;push()},150);preview()}
 /* seulement ce qui se modifie ici : les listes de sons viennent de Soundpad */
-const push=()=>post({t:'save',S,P:P.map(({id,n,i,c,cat,s,m,x,y,z,as,img,off,own})=>({id,n,i,c,cat,s,m,x,y,z,as,img,off,own}))});
+const push=()=>post({t:'save',S,P:P.map(({id,n,i,c,cat,s,m,x,y,z,as,img,off,own,g})=>({id,n,i,c,cat,s,m,x,y,z,as,img,off,own,g}))});
 const knob=()=>P.filter(q=>!q.off);
 function preview(){pt=0;const f=$('#screen iframe'),k=knob();if(S&&f.contentWindow)f.contentWindow.postMessage({t:'state',S,P:k.length?k:P.slice(0,1),act:Math.max(0,k.indexOf(p())),demo},location.origin)}
 
@@ -91,7 +91,7 @@ let pg='knob';
 const FORMATS=[['band','Bandeau'],['caro','Grande image'],['wheel','Cadran'],['list','Liste'],['mini','Une ligne'],['none','Rien']];
 const PG={
 knob:()=>`${row('Changer de soundboard',se('mode',MODES),MODET[S.mode])}
-  ${S.mode=='hold'?row('Touche à tenir',`<button class="btn" data-hold>${cap&&cap.hold?'Appuie sur une touche':esc(S.hold)}</button>`):''}
+  ${S.mode=='hold'?row('Touche à tenir',`<button class="btn" data-hold="hold">${cap&&cap.hold=='hold'?capText:esc(S.hold)}</button>`):''}
   ${row('Sensibilité',rg('crans'),'Nombre de crans pour passer à la soundboard suivante.')}
   ${row('Une seule par geste',ck('burst'),'Même en faisant plusieurs tours d’affilée.')}
   ${row('Temps mini entre deux',rg('gap'))}
@@ -99,6 +99,7 @@ knob:()=>`${row('Changer de soundboard',se('mode',MODES),MODET[S.mode])}
   ${row('Choisir après une pause de',rg('dwell'))}
   ${['hold','always'].includes(S.mode)?row('Clic pendant le choix',se('click',[['valide','Valider'],['annule','Annuler'],['muet','Couper le son']])):''}
   ${S.mode!='click'?row('Appui court sur le knob',se('tap',[['rien','Ne fait rien'],['muet','Coupe le son du PC'],['stop','Arrête les sons de Soundpad']]),'Un appui juste après un changement de soundboard est toujours ignoré.'):''}
+  ${row('Volume des sons',`<span class="btns"><button class="btn" data-hold="vol">${cap&&cap.hold=='vol'?capText:S.volC?esc(S.vol):'Choisir une touche'}</button>${S.volC?'<button class="btn" data-do="novol">Retirer</button>':''}</span>`,'Tiens cette touche et tourne le knob. Règle ce que tu entends dans ton casque, pas ce que tes amis entendent.')}
   ${row('Oublier un geste incomplet après',rg('forget'))}
   ${row('Revenir au début après la dernière',ck('loop'))}${row('Inverser le sens',ck('inv'))}`,
 ecran:()=>`${row('Mode discret',ck('quiet'),'Une seule petite ligne à l’écran. Tes autres réglages sont gardés pour plus tard.')}
@@ -129,7 +130,8 @@ sons:()=>`${row('Jouer les sons dans',se('out',[['both','Casque et micro'],['spe
   ${row('Remplir les touches vides',ck('fill'),'Les nouveaux sons prennent les touches 1 à 9 encore libres.')}
   ${row('Nouvelles catégories sur le knob',ck('autoKnob'))}
   ${row('Suivre la soundboard dans Soundpad',ck('follow'))}`,
-app:()=>`${row('Lancer avec Windows',`<input type="checkbox" data-startup ${LINK.startup?'checked':''}>`)}
+app:()=>`${LINK.admin?row('Jeu en administrateur',`<button class="btn" data-do="admin">Relancer SoundKnob en administrateur</button>`,`« ${esc(LINK.admin)} » a plus de droits que SoundKnob : Windows peut lui réserver le knob et les touches. SoundKnob doit avoir les mêmes droits.`):''}
+  ${row('Lancer avec Windows',`<input type="checkbox" data-startup ${LINK.startup?'checked':''}>`)}
   ${row('Logiciel MSI',`<span class="mut">${LINK.msi?'Ouvert':'Non détecté'}</span>`,'SoundKnob ne touche pas à l’éclairage. Si tu changes le rôle du knob dans le logiciel MSI, il ne marchera plus ici.')}
   ${row('Clavier',`<button class="btn" data-do="check">Vérifier</button>`)}
   ${row('Réglages',`<span class="btns"><button class="btn" data-do="export">Exporter</button><button class="btn" data-do="import">Importer</button></span>`,'Tout est gardé, sauf les fichiers audio.')}
@@ -148,8 +150,11 @@ function set(k,v){S[k]=v;demo=pg=='touches'&&S.padMode!='never'?'pad':'sel';save
 /* ── accueil ── */
 const GESTE=[['press','Appuyer et tourner','Tourner sans appuyer garde le volume.'],['always','Tourner simplement','Le volume se règle avec d’autres touches.'],['hold','Tenir une touche et tourner','Sans la touche, le knob garde le volume.'],['click','Cliquer pour basculer','Un clic passe du volume aux soundboards.']];
 let hf='';const hRows=()=>P.filter(q=>q.n.toLowerCase().includes(hf.toLowerCase())).map(q=>`<label><input type="checkbox" data-h="${q.id}" ${q.off?'':'checked'}>${thumb(q)}<span class="n">${esc(q.n)}${inside(q)}</span><span class="mut">${q.t}</span></label>`).join('')||'<div class="empty">Rien trouvé.</div>';
+/* mot d'accueil facultatif, lu dans mot.txt */
+let wordOn=false;const hail=()=>wordOn=!!LINK.word;
 function hello(){
   const h=$('#hello');h.hidden=step<0;if(step<0)return;
+  if(wordOn){const[a,...b]=LINK.word.split(/\r?\n/);h.innerHTML=`<div></div><div class="step word"><h2>${esc(a)}</h2><p>${esc(b.join('\n').trim())}</p></div><div class="end"><span></span><button class="btn main" data-do="wordok">Commencer</button></div>`;return}
   const a=P[active]||p(),n=P.length,snd=P.reduce((t,q)=>t+q.t,0),hk=P.reduce((t,q)=>t+Object.keys(q.hk||{}).length,0)+Object.values(HOT).reduce((t,o)=>t+Object.keys(o).length,0),s=(k,w)=>`${k} ${w}${k>1?'s':''}`;
   const box=(ok,c)=>`<div class="res ${ok?'ok':''}">${c}${ok?'<span class="tick" aria-label="Fait">✓</span>':''}</div>`;
   const how=esc(HOW());
@@ -201,7 +206,12 @@ const closePop=()=>{pop.hidden=true;pop.dataset.k=''};
 function keyMenu(at,k){
   openPop(at,`<h3>${esc(keyName(k))}</h3><label class="c"><input type="checkbox" data-block ${S.block[k]?'checked':''}>Cacher au jeu ${tip('Le jeu ne reçoit plus cette touche, elle ne sert qu’à SoundKnob.')}</label><div class="btns"><button class="btn" data-rekey>Changer</button><button class="btn" data-rmkey>Retirer</button></div>`);
   pop.dataset.k=k;pop.dataset.i=at.dataset.i||'';pop.dataset.f=at.dataset.f||''}
-function boardMenu(at){const q=p();openPop(at,`${q.own?`<input type="text" data-bname maxlength="40" value="${esc(q.n)}" aria-label="Nom" style="margin:4px 4px 6px">`:''}<button class="it" data-b="img">Choisir une image</button>${q.img?'<button class="it" data-b="noimg">Reprendre l’icône de Soundpad</button>':''}<label class="it">Couleur<input type="color" data-bcol value="${q.c}" style="margin-left:auto;width:34px;height:24px;border:0;background:none;padding:0"></label>${q.off?'':`<div class="it"><span class="lb">Touche pour y aller ${tip('Passe tout de suite à cette soundboard, sans tourner le knob.')}</span><span class="key" style="margin-left:auto">${keyBtns(actKeys('p'+q.id),`data-f="p${q.id}"`,'Aller à '+q.n)}</span></div>`}<button class="it" data-b="off">${q.off?'Mettre sur le knob':'Retirer du knob'}</button>${q.own?`${TRIAL?'':'<button class="it" data-b="mirror">Copier dans Soundpad</button>'}<button class="it" data-b="delete">Supprimer</button>`:''}`,'menu')}
+function boardMenu(at){const q=p();post({t:'apps'});openPop(at,`${q.own?`<input type="text" data-bname maxlength="40" value="${esc(q.n)}" aria-label="Nom" style="margin:4px 4px 6px">`:''}<button class="it" data-b="img">Choisir une image</button>${q.img?'<button class="it" data-b="noimg">Reprendre l’icône de Soundpad</button>':''}<label class="it">Couleur<input type="color" data-bcol value="${q.c}" style="margin-left:auto;width:34px;height:24px;border:0;background:none;padding:0"></label>${q.off?'':`<div class="it"><span class="lb">Touche pour y aller ${tip('Passe tout de suite à cette soundboard, sans tourner le knob.')}</span><span class="key" style="margin-left:auto">${keyBtns(actKeys('p'+q.id),`data-f="p${q.id}"`,'Aller à '+q.n)}</span></div>`}${games(q)}<button class="it" data-b="off">${q.off?'Mettre sur le knob':'Retirer du knob'}</button>${q.own?`${TRIAL?'':'<button class="it" data-b="mirror">Copier dans Soundpad</button>'}<button class="it" data-b="delete">Supprimer</button>`:''}`,'menu')}
+/* jeux liés à une soundboard : choisis parmi les fenêtres ouvertes */
+let APPS=[];
+const games=q=>q.off?'':`<div class="it"><span class="lb">Avec un jeu ${tip('Cette soundboard se met toute seule quand le jeu s’ouvre. Lance d’abord le jeu pour le voir dans la liste.')}</span></div>${(q.g||[]).map(x=>`<div class="it gm"><span class="n">${esc(x)}</span><button class="ib" data-gout="${esc(x)}" aria-label="Retirer ${esc(x)}">×</button></div>`).join('')}<div class="it"><select data-game aria-label="Ajouter un jeu">${gameOpts(q)}</select></div>`;
+const gameOpts=q=>'<option value="">Ajouter un jeu</option>'+APPS.filter(a=>!(q.g||[]).includes(a.n)).map(a=>`<option value="${esc(a.n)}">${esc(a.w.length>38?a.w.slice(0,37)+'…':a.w)}</option>`).join('');
+const gameMenu=()=>{closePop();boardMenu($('#list [data-menu]'))};
 /* ── choisir des sons dans toute la bibliothèque ── */
 let sheet=null;
 const inCats=()=>{const m=new Map();for(const q of P)if(!q.own)for(const u of Object.values(q.urls||{}))m.set(u,[...(m.get(u)||[]),q.n]);return m};
@@ -238,7 +248,8 @@ addEventListener('keydown',e=>{
     cap={l}}
   e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;
   if(e.key=='Escape')return capture(null);
-  if(cap.hold){S.hold=label(e);S.holdC=e.code;save();return capture(null)}
+  if(cap.hold){const v=cap.hold=='vol';if(e.code==(v?S.mode=='hold'&&S.holdC:S.volC)){capture(null);return toast(v?'Cette touche sert déjà à changer de soundboard.':'Cette touche sert déjà au volume des sons.')}
+    if(v){S.vol=label(e);S.volC=e.code}else{S.hold=label(e);S.holdC=e.code}save();return capture(null)}
   if(/^(Control|Shift|Alt|Meta)/.test(e.code)||e.code=='NumLock')return;
   const mods=(e.ctrlKey?'Ctrl+':'')+(e.altKey?'Alt+':'')+(e.shiftKey?'Maj+':''),m=/^Numpad(\d)$/.exec(e.code),pk=!mods&&(m?m[1]:PC[e.code]),id=pk||mods+e.code,c=cap;
   if(!pk&&!S.extra.some(x=>x.id==id))S.extra=[...S.extra,{id,l:mods+(m?'Pavé '+m[1]:label(e))}];
@@ -263,7 +274,8 @@ document.addEventListener('click',e=>{
   else if(d.listen)post({t:'listen',id:q.id,label:q.all[d.listen]});
   else if('cap'in d){if(/^p\d/.test(d.f||''))askIn();else closePop();capture(d.f?{act:d.f}:{l:q.all[d.i]})}
   else if('rekey'in d){const x={...pop.dataset};if(/^p\d/.test(x.f))askIn();else closePop();capture(x.f?{act:x.f}:{l:q.all[x.i]})}
-  else if('hold'in d)capture(cap?null:{hold:1});
+  else if('hold'in d)capture(cap?null:{hold:d.hold});
+  else if('gout'in d){q.g=q.g.filter(x=>x!=d.gout);save();gameMenu()}
   else if(d.k)keyMenu(b,d.k);
   else if('rmkey'in d){const k=pop.dataset.k;closePop();clearKey(k)}
   else if('menu'in d)boardMenu(b);
@@ -287,7 +299,10 @@ document.addEventListener('click',e=>{
   else if(d.do=='report')post({t:'report'});
   else if(d.do=='export'||d.do=='import'){if(saveT){clearTimeout(saveT);saveT=0;push()}post({t:d.do})}
   else if(d.do=='show')post({t:'show'});
-  else if(d.do=='hello')go(0);
+  else if(d.do=='hello')hail(),go(0);
+  else if(d.do=='wordok'){wordOn=false;hello()}
+  else if(d.do=='admin'){if(saveT){clearTimeout(saveT);saveT=0;push()}post({t:'admin'})}
+  else if(d.do=='novol'){S.vol=S.volC='';save();regl()}
   else if(d.do=='skip')go(-1);
   else if(d.do=='back')go(step-(step==2&&P.length<2?2:1));
   else if(d.do=='next')go(step<3?step+(step==0&&P.length<2?2:1):-1);
@@ -311,6 +326,7 @@ document.addEventListener('change',e=>{const t=e.target,d=t.dataset,k=pop.datase
   if('startup'in d){LINK.startup=t.checked;return post({t:'startup',on:t.checked})}
   if(d.u){t.checked?sheet.pick.add(d.u):sheet.pick.delete(d.u);return count()}
   if(d.h){const q=P.find(x=>x.id==d.h);q.off=!t.checked;save();const n=knob().length;$('#hn').textContent=n+' sur '+P.length;$('#hello [data-do=next]').disabled=!n;return}
+  if('game'in d){const q=p(),x=t.value;if(!x)return;for(const o of P)o.g=(o.g||[]).filter(y=>y!=x);q.g=[...q.g,x];save();gameMenu();return toast(`« ${q.n} » se mettra toute seule avec ce jeu.`)}
   if(d.s&&t.type!='range'){set(d.s,t.type=='checkbox'?t.checked:t.value);if(step>=0){live={};hello()}}
   else if('mic'in d)set('out',t.checked?'both':'speakers');
   else if('pc'in d)set('accent',t.checked?'profil':'#dc2638');
@@ -340,13 +356,14 @@ document.addEventListener('dragend',()=>{drag=dragCat=null;clean()});
 /* ── messages ── */
 addEventListener('message',e=>{if(e.source==$('#screen iframe').contentWindow&&e.data&&e.data.t=='ready')preview()});
 const IN={
-  state(m){LINK={linked:m.linked,screens:m.screens,knob:m.knob,startup:m.startup,msi:m.msi,version:m.version};HOT=m.hot||{};LIB=m.lib||[];TRIAL=m.trial;link();
+  state(m){LINK={linked:m.linked,screens:m.screens,knob:m.knob,startup:m.startup,msi:m.msi,version:m.version,admin:m.admin,word:m.word};HOT=m.hot||{};LIB=m.lib||[];TRIAL=m.trial;link();
     if(saveT){clearTimeout(saveT);saveT=0;push();return post({t:'refresh'})}
     const first=!S,id=P[cur]&&P[cur].id,had=new Set(P.map(q=>q.id));S=m.S;P=m.P;active=m.act<0?0:m.act;actId=(P[active]||{}).off?-1:(P[active]||{id:-1}).id;
     if(!first&&step<0&&m.done){const nw=P.filter(q=>q.id>=0&&!q.own&&q.off&&!had.has(q.id));if(nw.length&&!had.has(-1))toast(nw.length>1?`${nw.length} nouvelles catégories. Clique sur + pour les mettre sur le knob.`:`Nouvelle catégorie « ${nw[0].n} ». Clique sur + pour la mettre sur le knob.`)}const i=P.findIndex(q=>q.id==id);cur=i<0?active:i;
-    if(first&&!m.done)step=0;
+    if(first&&!m.done){step=0;hail()}
     if(cap)return;const typing=!pop.hidden;if(!typing)show(view);if(!(step==1&&document.activeElement&&document.activeElement.id=='hfind'))hello();preview()},
   say(m){toast(m.text);if(ck_&&ck_.i==4)checkEnd(false,m.text)},
+  apps(m){APPS=m.list;const e=$('#pop [data-game]');if(e&&document.activeElement!=e)e.innerHTML=gameOpts(p())},
   open(m){const i=P.findIndex(q=>q.id==m.id);if(i>=0){cur=i;show('sons')}},
   check(m){if(ck_)CK[m.k](m)},
   live(m){

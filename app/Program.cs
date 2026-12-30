@@ -13,7 +13,17 @@ static class Program
         string? Arg(string name) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
         var data = Arg("--data") ?? DataFolder();
         var id = "SoundKnob-" + (Arg("--data") is { } d ? d.GetHashCode(StringComparison.OrdinalIgnoreCase).ToString() : Environment.UserName);
-        using var wake = new EventWaitHandle(false, EventResetMode.AutoReset, id, out bool first);
+        if (int.TryParse(Arg("--after"), out var old)) // relancé en administrateur : on attend que l'autre soit fermé
+            try { using var before = Process.GetProcessById(old); before.WaitForExit(10000); } catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        EventWaitHandle wake;
+        bool first;
+        try { wake = new EventWaitHandle(false, EventResetMode.AutoReset, id, out first); }
+        catch (UnauthorizedAccessException)
+        {
+            MessageBox.Show("SoundKnob est déjà ouvert en administrateur. Son icône rouge est près de l’horloge.", "SoundKnob");
+            return;
+        }
+        using var closing = wake;
         if (!first) { wake.Set(); return; } // déjà lancé : on montre sa fenêtre
         ApplicationConfiguration.Initialize();
         if (!HasWebView())
@@ -82,6 +92,9 @@ sealed class App : ApplicationContext, IOutput
     readonly RegisteredWaitHandle waker;
     readonly TestRun? test;
     readonly Icon icon = MakeIcon();
+    readonly Foreground front = new();
+    string admin = "";                               // jeu en administrateur : Windows nous cache alors le knob et les touches
+    string gameDone = "";
     SettingsWindow? window;
     Snapshot now = Snapshot.Empty;
     string status = "";
@@ -99,13 +112,15 @@ sealed class App : ApplicationContext, IOutput
         cfg = store.Load();
         engine = new Engine(this);
         // L'affichage en jeu n'a jamais le focus : sans ces options, Chromium le ralentit et il apparaît en retard.
-        environment = CoreWebView2Environment.CreateAsync(null, Path.Combine(data, "affichage"), new CoreWebView2EnvironmentOptions(
+        environment = CoreWebView2Environment.CreateAsync(null, Path.Combine(data, Environment.IsPrivilegedProcess ? "affichage-admin" : "affichage"), new CoreWebView2EnvironmentOptions(
             "--disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling --disable-features=CalculateNativeWinOcclusion"));
         input = new InputThread(e => ui.Post(_ => OnInput(e), null));
 
         soundpad.Linked += v => ui.Post(_ => { Journal.Add(v ? "Soundpad relié" : "Soundpad fermé"); status = ""; Publish(); }, null);
         soundpad.Changed += list => ui.Post(_ => { Journal.Add($"Soundpad : {list.Cats.Count} catégories, {list.Library.Count} sons{(list.Trial ? ", essai" : "")}"); now = list; Sync.Apply(cfg, now); Publish(); saveSoon.Start(); }, null);
         soundpad.Failed += text => ui.Post(_ => { Journal.Add("Soundpad : " + text); status = text; window?.Send(new { t = "say", text }); }, null);
+        soundpad.VolumeSet += v => ui.Post(_ => Show(new { t = "vol", v }), null);
+        front.Changed += OnFront;
         tick.Tick += (_, _) => { engine.Tick(clock.Elapsed.TotalMilliseconds); if (!engine.Busy) tick.Stop(); };
         saveSoon.Tick += (_, _) => { saveSoon.Stop(); store.Save(cfg); };
 
@@ -132,6 +147,7 @@ sealed class App : ApplicationContext, IOutput
         Journal.Add($"logiciel MSI : {(MsiSoftware() is { Length: > 0 } x ? x : "aucun")}, clavier au knob : {(input.Present ? "présent" : "absent")}, mode {cfg.S.mode}, pavé {cfg.S.padOn}, sortie {cfg.S.@out}");
         Publish();
         soundpad.Start();
+        if (test == null) front.Start();
         if (test != null) test.Start(); else if (!cfg.Done) OpenSettings();
     }
 
@@ -157,7 +173,7 @@ sealed class App : ApplicationContext, IOutput
             t = "state", cfg.S, P = all.Count > 0 ? all : new() { Nothing }, act = Math.Max(0, all.FindIndex(p => p.id == engine.Active?.id)),
             lib = now.Library.Select(s => new[] { s.Url, s.Label }), trial = now.Trial,
             hot = now.Cats.ToDictionary(c => c.Name, c => c.Sounds.Where(s => s.Hot != "" && s.Pad == "").ToDictionary(s => s.Label, s => s.Hot)),
-            done = cfg.Done, startup = Program.AtStartup, msi = MsiSoftware(), version = Application.ProductVersion.Split('+')[0], knob = input.Present, linked = soundpad.IsLinked, status = input.Error ?? status, screens = Screen.AllScreens.Length,
+            done = cfg.Done, startup = Program.AtStartup, msi = MsiSoftware(), admin, word = Word(), version = Application.ProductVersion.Split('+')[0], knob = input.Present, linked = soundpad.IsLinked, status = input.Error ?? status, screens = Screen.AllScreens.Length,
         });
     }
 
@@ -169,7 +185,42 @@ sealed class App : ApplicationContext, IOutput
 
     void Keys() => input.Logic.Config = paused
         ? InputConfig.Empty with { Mode = "hold", HoldCode = "", Click = "muet" }
-        : new InputConfig(cfg.S.mode, cfg.S.holdC, cfg.S.click, cfg.S.padOn, engine.BoundKeys(), Hidden(), cfg.S.padMode == "hold", true);
+        : new InputConfig(cfg.S.mode, cfg.S.holdC, cfg.S.click, cfg.S.padOn, engine.BoundKeys(), Hidden(), cfg.S.padMode == "hold", true, cfg.S.volC);
+
+    /// <summary>Un autre programme est passé devant.</summary>
+    internal void OnFront(FrontApp a)
+    {
+        var name = a.Elevated && !Environment.IsPrivilegedProcess && a.Full ? a.Name : "";
+        if (name != "" && name != admin)
+        {
+            admin = name;
+            Journal.Add("programme en administrateur devant");
+            SendSettings();
+            Show(new { t = "note", a = $"« {name} » peut bloquer le knob", b = "Il tourne en administrateur. Va dans SoundKnob, Réglages, Application." });
+        }
+        // Une seule fois par lancement du jeu : ensuite, le choix fait au knob est respecté.
+        if (OnKnob.FirstOrDefault(p => p.g.Contains(a.Name, StringComparer.OrdinalIgnoreCase)) is not { } board || gameDone == $"{a.Name.ToLowerInvariant()} {a.Pid}") return;
+        if (engine.Open || paused) { front.Again(); return; }
+        gameDone = $"{a.Name.ToLowerInvariant()} {a.Pid}";
+        if (engine.Active?.id != board.id) engine.Choose(board.id);
+    }
+
+    /// <summary>Mot d'accueil facultatif : première ligne en titre. Jamais dans le dépôt.</summary>
+    string Word()
+    {
+        try { return new[] { DataFolder, AppContext.BaseDirectory }.Select(d => Path.Combine(d, "mot.txt")).FirstOrDefault(File.Exists) is { } f ? File.ReadAllText(f).Trim() : ""; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ""; }
+    }
+
+    void RestartAsAdmin()
+    {
+        var info = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = true, Verb = "runas" };
+        foreach (var a in Environment.GetCommandLineArgs().Skip(1).Concat(new[] { "--after", Environment.ProcessId.ToString() })) info.ArgumentList.Add(a);
+        store.Save(cfg);
+        try { Process.Start(info); }
+        catch (System.ComponentModel.Win32Exception) { Say("Windows n’a pas donné l’autorisation."); return; }
+        ExitThread();
+    }
 
     /// <summary>Logiciel MSI ouvert ? Il peut redéfinir le knob ; nous ne touchons jamais à l'éclairage, donc rien d'autre ne se croise.</summary>
     static string MsiSoftware()
@@ -187,10 +238,14 @@ sealed class App : ApplicationContext, IOutput
     internal void OnInput(InputEvent e)
     {
         double now = clock.Elapsed.TotalMilliseconds;
-        if (e.Kind != InputKind.Notch) Journal.Add($"{e.Kind} {e.Key}{(e.Kind == InputKind.Mode ? e.Dir : "")}");
+        if (e.Kind is not (InputKind.Notch or InputKind.Volume)) Journal.Add($"{e.Kind} {e.Key}{(e.Kind == InputKind.Mode ? e.Dir : "")}");
         switch (e.Kind)
         {
             case InputKind.Notch: engine.Notch(e.Dir, e.Held, now); break;
+            case InputKind.Volume:
+                if (soundpad.IsLinked) soundpad.Nudge((cfg.S.inv ? -e.Dir : e.Dir) * 4);
+                else Show(new { t = "note", a = "Soundpad est fermé", b = "Ouvre-le pour régler le volume des sons." });
+                break;
             case InputKind.Release: engine.Release(); break;
             case InputKind.Click: engine.Click(now); break;
             case InputKind.Mode: engine.ModeToggled(e.Dir == 1); break;
@@ -312,6 +367,8 @@ sealed class App : ApplicationContext, IOutput
                 break;
             case "use": engine.Choose(m.GetProperty("id").GetInt32()); break;
             case "move": MoveSound(m); break;
+            case "apps": window?.Send(new { t = "apps", list = Foreground.Windows().Select(a => new { n = a.Name, w = a.Title }) }); break;
+            case "admin": RestartAsAdmin(); break;
             case "reset":
                 cfg.S = new(); cfg.P.Clear();  cfg.Seen.Clear(); cfg.NextId = 0; cfg.Act = -1;
                 Sync.Apply(cfg, now);
@@ -482,6 +539,7 @@ sealed class App : ApplicationContext, IOutput
         tray.Visible = false;
         Journal.Add("arrêt");
         waker.Unregister(null);
+        front.Dispose();
         if (saveSoon.Enabled) store.Save(cfg);
         input.Dispose();
         soundpad.Dispose();

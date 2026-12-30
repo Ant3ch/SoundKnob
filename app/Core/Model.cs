@@ -48,6 +48,10 @@ public sealed class Settings
     public bool rel { get; set; } = true;            // valider au relâchement
     public string click { get; set; } = "valide";   // valide | annule | muet
 
+    // tenir cette touche et tourner : volume des sons (vide : pas de touche)
+    public string vol { get; set; } = "";            // libellé affiché
+    public string volC { get; set; } = "";
+
     public string tap { get; set; } = "rien";        // appui court : rien | muet | stop
 
     // touches et sons
@@ -84,6 +88,7 @@ public sealed class Profile
     [JsonPropertyName("as")] public double Aspect { get; set; } = 1.5;
     public string img { get; set; } = "";
     public bool off { get; set; }                    // retiré du knob par l'utilisateur
+    public List<string> g { get; set; } = new();     // jeux qui la mettent en place, par nom de programme
     // entretenu par la synchro
     public List<string>? own { get; set; }           // soundboard personnalisée : ses fichiers, dans l'ordre
     public string up { get; set; } = "";             // catégorie parente dans Soundpad

@@ -485,6 +485,7 @@ body.big{grid-template-columns:0 0 minmax(0,1fr)}body.big nav,body.big #page{dis
 .touches kbd{font:600 14px/1 "Segoe UI",sans-serif;min-width:28px;height:28px;padding:0 7px;border-radius:5px;background:#ffffff1f;display:grid;place-items:center;white-space:nowrap;flex:none}
 .touches .tk span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .touches .play kbd,.touches .hit kbd{background:var(--ar);color:#fff}
+.touches .vt{display:flex;justify-content:space-between;gap:40px;width:320px}.touches .vt b{font-variant-numeric:tabular-nums}.touches .vb{height:8px;border-radius:4px;background:#ffffff26;overflow:hidden}.touches .vb i{display:block;height:100%;border-radius:4px;background:var(--al)}
 .touches .tn{color:#ffffffa6;font-size:15px;margin-top:6px}
 /* ───────── Mode affichage en jeu : fond transparent ───────── */
 html.ov{color-scheme:normal}
@@ -674,7 +675,11 @@ function buildPad(){
   const p=P[act],hid=pad$.classList.contains('off'),ks=[...'123456789','0','.','+','-','*','/','e',...S.extra.map(x=>x.id)].filter(k=>!S.fn[k]&&snd(p,k)),max=18,two=ks.length>7;
   pad$.className='touches pad'+(hid?' off':'');
   pad$.innerHTML=`<div class="pin"><div class="tt">${esc(p.n)}</div>${ks.length?`<div class="tl ${two?'two':''}" style="grid-template-rows:repeat(${two?Math.ceil(Math.min(ks.length,max)/2):Math.min(ks.length,max)},auto)">${ks.slice(0,max).map(k=>`<div class="tk" data-k="${esc(k)}"><kbd>${esc(kn(k))}</kbd><span>${esc(snd(p,k))}</span></div>`).join('')}</div>`:'<div class="tn">Aucune touche</div>'}${ks.length>max?`<div class="tn">et ${ks.length-max} autres</div>`:''}</div>`;
-  play.forEach(clearTimeout);play.clear()}
+  dirty=false;play.forEach(clearTimeout);play.clear()}
+/* petit message à la place des touches ; elles sont redessinées ensuite */
+let dirty=false;const fresh=()=>{if(dirty){buildPad();place()}};
+function card(html,ms){clr();clearTimeout(warmT);showSel(false);pad$.className='touches pad'+(vS(pad$)?'':' off');pad$.innerHTML='<div class="pin">'+html+'</div>';dirty=true;place();show(pad$,true);
+  padT=setTimeout(()=>{padT=0;if(S.padMode=='always'){fresh();return idle()}show(pad$,false);idle()},ms);idle()}
 function padLcd(t){const e=$('[data-pl]',pad$);if(e)e.innerHTML=dots(t||[P[act].n,P[act].t+' sons'],{cols:128,rows:22})}
 /* ── affichage : apparaître, valider, disparaître ── */
 const vS=e=>!e.classList.contains('off');
@@ -699,7 +704,7 @@ function take(m){P.splice(0,P.length,...m.P);N=P.length;Object.assign(S,m.S);
   if(S.quiet)Object.assign(S,{style:'vitre',layout:S.layout=='none'?'none':'mini',pos:S.qpos,size:S.qsize,dim:0,padMode:S.padMode=='hold'?'hold':'never'});
   act=sel=Math.min(m.act,N-1);turn=sel;acc=0;}
 let idleT=0;const idle=()=>{clearTimeout(idleT);if(vS(sel$)||vS(pad$))post({t:'busy'});else idleT=setTimeout(()=>{if(!vS(sel$)&&!vS(pad$))post({t:'idle'})},tEff()*1.6+80)};
-const ovPad=()=>{if(!['flash','always'].includes(S.padMode)||over&&vS(sel$))return;show(pad$,true);if(S.padMode=='flash')padT=setTimeout(()=>{padT=0;show(pad$,false);idle()},S.padTime)};
+const ovPad=()=>{if(!['flash','always'].includes(S.padMode)||over&&vS(sel$))return;fresh();show(pad$,true);if(S.padMode=='flash')padT=setTimeout(()=>{padT=0;show(pad$,false);idle()},S.padTime)};
 let warm='',warmT=0; /* le premier dessin d'un style est lent : fait d'avance, fenêtre cachée */
 const OVM={
   state(m){take(m);clr();vars();arts();buildSel();buildPad();colors();motion();fit();place();if(m.demo){S.hide=false;S.padMode='never';show(sel$,m.demo=='sel');show(pad$,m.demo=='pad');return}show(sel$,false);show(pad$,S.padMode=='always');
@@ -709,8 +714,10 @@ const OVM={
   calm(){acc=0;motion()},
   ok(m){clr();clearTimeout(warmT);acc=0;act=sel=m.act;buildPad();colors();motion();restart(sel$,'ok');if(net){net.pop=.14;netKick()}
     later=setTimeout(()=>{if(S.hide||over&&['flash','always'].includes(S.padMode))showSel(false);ovPad();idle()},tEff()*1.4+130)},
-  empty(){clr();clearTimeout(warmT);showSel(false);pad$.innerHTML='<div class="pin"><div class="tt">Aucune soundboard sur le knob</div><div class="tn">Ajoutes-en une dans SoundKnob.</div></div>';place();show(pad$,true);padT=setTimeout(()=>{padT=0;show(pad$,false);idle()},2200);idle()},
-  peek(m){clr();showSel(false);show(pad$,m.on||S.padMode=='always');idle()},
+  empty(){card('<div class="tt">Aucune soundboard sur le knob</div><div class="tn">Ajoutes-en une dans SoundKnob.</div>',2200)},
+  note(m){card(`<div class="tt">${esc(m.a)}</div><div class="tn">${esc(m.b)}</div>`,7000)},
+  vol(m){card(`<div class="tt vt"><span>Volume des sons</span><b>${+m.v} %</b></div><div class="vb"><i style="width:${+m.v}%"></i></div>`,1200)},
+  peek(m){clr();fresh();showSel(false);show(pad$,m.on||S.padMode=='always');idle()},
   cancel(m){clr();sel=m.sel;turn=m.turn;acc=0;moveSel();showSel(false);if(S.padMode=='always')show(pad$,true);idle()},
   mode(m){clr();showSel(m.on);if(m.on)later=setTimeout(()=>{showSel(false);if(S.padMode=='always')show(pad$,true);idle()},S.dwell+600);idle()},
   hit(m){const k=m.k,e=$(`[data-k="${CSS.escape(k)}"]`,pad$),nm=snd(P[act],k)||'';if(padT){clearTimeout(padT);ovPad()}

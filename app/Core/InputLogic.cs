@@ -1,10 +1,10 @@
 namespace SoundKnob;
 
-public enum InputKind { Notch, Click, Release, Mode, Key, Peek }
+public enum InputKind { Notch, Click, Release, Mode, Key, Peek, Volume }
 public readonly record struct InputEvent(InputKind Kind, int Dir = 0, bool Held = false, string Key = "");
 
 /// <summary>Ce que le fil d'entrée doit savoir ; remplacé d'un bloc à chaque changement.</summary>
-public sealed record InputConfig(string Mode, string HoldCode, string Click, string PadOn, HashSet<string> Bound, HashSet<string> Hidden, bool Peek = false, bool OwnClick = false)
+public sealed record InputConfig(string Mode, string HoldCode, string Click, string PadOn, HashSet<string> Bound, HashSet<string> Hidden, bool Peek = false, bool OwnClick = false, string VolCode = "")
 {
     public static readonly InputConfig Empty = new("press", "ControlRight", "valide", "off", new(), new());
 }
@@ -18,13 +18,13 @@ public sealed class InputLogic(Action<InputEvent> emit)
     bool peeking;
     readonly KnobGate gate = new();
     readonly HashSet<int> eaten = new(), down = new();
-    bool pressed, rotated, lastWasTurn, clickIsOurs, holdDown, holdTurned, ctrl, alt, shift;
+    bool pressed, rotated, lastWasTurn, clickIsOurs, holdDown, holdTurned, volDown, ctrl, alt, shift;
     public volatile InputConfig Config = InputConfig.Empty;
     public volatile bool SelectorOpen, Paused;
     public bool NumLock { get; set; }
     public bool ProfileMode { get; private set; }    // mode « clic »
 
-    bool Turning => Config.Mode switch
+    bool Turning => volDown || Config.Mode switch
     {
         "always" => true,
         "hold" => holdDown,
@@ -43,6 +43,7 @@ public sealed class InputLogic(Action<InputEvent> emit)
                 if (!Turning) return;
                 gate.OnMsiReport(usage, now);
                 peeking = false;
+                if (volDown) { if (pressed) clickIsOurs = false; emit(new(InputKind.Volume, usage == 0xE9 ? 1 : -1)); return; }
                 if (pressed) rotated = true;
                 if (holdDown) holdTurned = true;
                 emit(new(InputKind.Notch, usage == 0xE9 ? 1 : -1, Config.Mode == "press" || Config.Mode == "hold"));
@@ -103,6 +104,7 @@ public sealed class InputLogic(Action<InputEvent> emit)
         if (vk == 0x90 && isDown && first) NumLock = !NumLock;
 
         var code = Keys.CodeOf(scan, ext);
+        if (Keys.Same(code, Config.VolCode) && first) { volDown = isDown; return false; }
         if (Config.Mode == "hold" && Keys.Same(code, Config.HoldCode) && first)
         {
             holdDown = isDown;
@@ -136,7 +138,7 @@ public sealed class InputLogic(Action<InputEvent> emit)
     }
 
     /// <summary>Rien en cours : le hook peut être réinstallé sans rien perdre.</summary>
-    public bool Idle => down.Count == 0 && eaten.Count == 0 && !pressed && !holdDown;
+    public bool Idle => down.Count == 0 && eaten.Count == 0 && !pressed && !holdDown && !volDown;
 
     public List<(int Vk, bool Up)> TakeExpired(double now) => gate.TakeExpired(now);
 }
