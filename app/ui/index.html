@@ -2,6 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' data:;style-src 'self' 'unsafe-inline';script-src 'self';img-src 'self' data: blob:;connect-src 'none'">
 <title>SoundKnob</title>
 <link rel="stylesheet" href="app.css">
 </head>
@@ -25,7 +26,9 @@
 <div id="tip" role="tooltip" hidden></div>
 <div id="toast" role="status"></div>
 <input type="file" id="file" accept="image/*" hidden>
+<input type="file" id="tfile" accept=".soundtheme" hidden>
 <script src="icons.js"></script>
+<script src="themes.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

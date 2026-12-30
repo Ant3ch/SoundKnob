@@ -25,6 +25,9 @@ sealed class Player : IDisposable
     readonly Dictionary<string, Line> lines = new();
     readonly Stopwatch idle = Stopwatch.StartNew();
     float level = .64f;
+    volatile string? current;
+    /// <summary>Le fichier en train de jouer.</summary>
+    public string? Current => current;
     public event Action<string>? Failed;
     public event Action<string>? Ended;              // pour les essais
 
@@ -51,15 +54,18 @@ sealed class Player : IDisposable
     /// <summary>Ouvre les sorties d'avance, pour que le prochain son parte sans attendre.</summary>
     public void Warm(bool toHeadset, string cable) => Do(() => { idle.Restart(); Lines(toHeadset, cable, null); });
 
-    public void Play(string path, string label, bool toHeadset, string cable) => Do(() =>
+    public void Play(string path, string label, bool toHeadset, string cable) { current = path; Do(() => Start(path, label, toHeadset, cable)); } // noté tout de suite : ouvrir la sortie peut prendre du temps
+
+    void Start(string path, string label, bool toHeadset, string cable)
     {
         idle.Restart();
         foreach (var l in lines.Values) l.Set(null);
-        if (!File.Exists(path)) { Failed?.Invoke($"Fichier introuvable : {label}"); return; }
+        if (!File.Exists(path)) { current = null; Failed?.Invoke($"Fichier introuvable : {label}"); return; }
         Lines(toHeadset, cable, l => l.Set(new Track(path)));
-    });
+        if (!lines.Values.Any(l => l.Busy)) current = null;
+    }
 
-    public void Stop() => Do(() => { foreach (var l in lines.Values) l.Set(null); });
+    public void Stop() { current = null; Do(() => { foreach (var l in lines.Values) l.Set(null); }); }
 
     /// <summary>Le casque d'abord : chercher le câble ne doit jamais le retarder.</summary>
     void Lines(bool toHeadset, string cable, Action<Line>? play)
@@ -99,7 +105,7 @@ sealed class Player : IDisposable
         l?.Dispose();
         var id = device.ID;
         var line = lines[id] = new Line(device, cable) { Volume = cable ? 1 : level };
-        line.Finished += t => Do(() => { Ended?.Invoke($"{(cable ? "amis" : "casque")} {t:0.0} s"); });
+        line.Finished += t => Do(() => { if (!lines.Values.Any(x => x.Busy) && jobs.Count == 0) current = null; Ended?.Invoke($"{(cable ? "amis" : "casque")} {t:0.0} s"); });
         line.Lost += e => Do(() => // casque débranché
         {
             if (!lines.TryGetValue(id, out var x) || x != line) return;
@@ -110,7 +116,7 @@ sealed class Player : IDisposable
         return line;
     }
 
-    void Close() { foreach (var l in lines.Values.ToList()) l.Dispose(); lines.Clear(); }
+    void Close() { current = null; foreach (var l in lines.Values.ToList()) l.Dispose(); lines.Clear(); }
     void Do(Action job) { try { jobs.Add(job); } catch (InvalidOperationException) { } }
 
     /// <summary>Sorties du PC, par nom. Lent sur certains PC : à appeler hors de l'interface.</summary>

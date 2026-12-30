@@ -339,6 +339,13 @@ public sealed class SoundpadClient : IDisposable
         });
     }
 
+    /// <summary>Demande si un son est en train de jouer. Sans réponse : non.</summary>
+    public void IfPlaying(Action<bool> then) => jobs.Writer.TryWrite(async () =>
+    {
+        var state = "";
+        try { state = await Ask("GetPlayStatus()"); } finally { then(state == "PLAYING"); }
+    });
+
     public void Stop() => jobs.Writer.TryWrite(async () => await Ask("DoStopSound()"));
 
     public void Select(string category) => jobs.Writer.TryWrite(async () =>

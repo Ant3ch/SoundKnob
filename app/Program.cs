@@ -87,7 +87,7 @@ sealed class App : ApplicationContext, IOutput
     readonly Task<CoreWebView2Environment> environment;
     readonly SynchronizationContext ui;
     readonly NotifyIcon tray = new();
-    readonly System.Windows.Forms.Timer tick = new() { Interval = 15 }, saveSoon = new() { Interval = 400 };
+    readonly System.Windows.Forms.Timer tick = new() { Interval = 15 }, saveSoon = new() { Interval = 400 }, saveLater = new() { Interval = 30000 };
     readonly Stopwatch clock = Stopwatch.StartNew();
     readonly List<OverlayWindow> overlays = new();
     readonly RegisteredWaitHandle waker;
@@ -111,6 +111,7 @@ sealed class App : ApplicationContext, IOutput
         SynchronizationContext.SetSynchronizationContext(ui = new WindowsFormsSynchronizationContext());
         store = new Store(data);
         cfg = store.Load();
+        Sync.Rank(cfg, now);
         engine = new Engine(this);
         // L'affichage en jeu n'a jamais le focus : sans ces options, Chromium le ralentit et il apparaît en retard.
         environment = CoreWebView2Environment.CreateAsync(null, Path.Combine(data, Environment.IsPrivilegedProcess ? "affichage-admin" : "affichage"), new CoreWebView2EnvironmentOptions(
@@ -126,6 +127,7 @@ sealed class App : ApplicationContext, IOutput
         front.Changed += OnFront;
         tick.Tick += (_, _) => { engine.Tick(clock.Elapsed.TotalMilliseconds); if (!engine.Busy) tick.Stop(); };
         saveSoon.Tick += (_, _) => { saveSoon.Stop(); store.Save(cfg); };
+        saveLater.Tick += (_, _) => { saveLater.Stop(); store.Save(cfg); };
 
         var menu = new ContextMenuStrip();
         menu.Items.Add("Ouvrir", null, (_, _) => OpenSettings());
@@ -167,8 +169,7 @@ sealed class App : ApplicationContext, IOutput
     {
         Configure();
         PlaceOverlays();
-        var shown = OnKnob;
-        foreach (var o in overlays) o.Send(new { t = "state", cfg.S, P = shown.Count > 0 ? shown : new() { Nothing }, act = engine.Act });
+        foreach (var o in overlays) o.Send(OverlayState());
         SendSettings();
     }
 
@@ -182,7 +183,7 @@ sealed class App : ApplicationContext, IOutput
             lib = now.Library.Select(s => (s.Url, s.Label)).Concat(cfg.P.SelectMany(p => p.urls.Select(e => (Url: e.Value, Label: e.Key)))).DistinctBy(x => x.Url, StringComparer.OrdinalIgnoreCase).Select(x => new[] { x.Url, x.Label }),
             trial = !CanWrite,
             hot = now.Cats.ToDictionary(c => c.Name, c => c.Sounds.Where(s => s.Hot != "" && s.Pad == "").ToDictionary(s => s.Label, s => s.Hot)),
-            done = cfg.Done, startup = Program.AtStartup, msi = MsiSoftware(), admin, word = Word(), version = Application.ProductVersion.Split('+')[0], knob = input.Present, linked = WithPad, status = input.Error ?? status, screens = Screen.AllScreens.Length,
+            plays = cfg.Plays.Values.Sum(), best = Best(), hasTop = cfg.P.Any(p => p.top), done = cfg.Done, startup = Program.AtStartup, msi = MsiSoftware(), admin, word = Word(), version = Application.ProductVersion.Split('+')[0], knob = input.Present, linked = WithPad, status = input.Error ?? status, screens = Screen.AllScreens.Length,
         });
     }
 
@@ -212,6 +213,33 @@ sealed class App : ApplicationContext, IOutput
         if (engine.Open || paused) { front.Again(); return; }
         gameDone = $"{a.Name.ToLowerInvariant()} {a.Pid}";
         if (engine.Active?.id != board.id) engine.Choose(board.id);
+    }
+
+    object? Best()
+    {
+        if (cfg.Plays.Count == 0) return null;
+        var (url, n) = cfg.Plays.MaxBy(x => x.Value);
+        return new { n, l = cfg.P.SelectMany(p => p.urls).FirstOrDefault(e => e.Value == url).Key ?? Path.GetFileNameWithoutExtension(url) };
+    }
+
+    void MakeTop()
+    {
+        if (cfg.P.Any(p => p.top)) return;
+        if (cfg.Plays.Count == 0) { Say("Joue d’abord quelques sons avec leurs touches."); return; }
+        var made = Sync.Create(cfg, "Les plus joués", new());
+        made.top = true;
+        Sync.Rank(cfg, Seen);
+        Publish();
+        window?.Send(new { t = "open", made.id });
+        saveSoon.Start();
+    }
+
+    void ShareTheme(string name, string text)
+    {
+        using var pick = new SaveFileDialog { Title = "Partager le thème", Filter = "Thème SoundKnob|*.soundtheme", FileName = string.Concat(name.Split(Path.GetInvalidFileNameChars())) + ".soundtheme" };
+        if (pick.ShowDialog(window) != DialogResult.OK) return;
+        try { File.WriteAllText(pick.FileName, text); Say("Thème enregistré. Envoie ce fichier à qui tu veux."); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Say("Impossible d’écrire ce fichier."); }
     }
 
     /// <summary>Mot d'accueil facultatif : première ligne en titre. Jamais dans le dépôt.</summary>
@@ -262,7 +290,7 @@ sealed class App : ApplicationContext, IOutput
             case InputKind.Release: engine.Release(); break;
             case InputKind.Click: engine.Click(now); break;
             case InputKind.Mode: engine.ModeToggled(e.Dir == 1); break;
-            case InputKind.Key: engine.Key(e.Key); break;
+            case InputKind.Key: fromKey = !cfg.S.fn.ContainsKey(e.Key); engine.Key(e.Key); fromKey = false; break;
             case InputKind.Peek: Show(new { t = "peek", on = e.Dir == 1 }); break;
         }
         if (engine.Busy) tick.Start();
@@ -275,12 +303,26 @@ sealed class App : ApplicationContext, IOutput
         PlaceOverlays();
         foreach (var o in overlays) { o.Reveal(true); o.Send(message); }
     }
+    string lastUrl = "";
+    bool fromKey;                                    // vraie touche d'un son, pas « au hasard » ni « rejouer »
     public void Play(Profile p, string label)
     {
         if (!p.urls.TryGetValue(label, out var url)) return;
+        bool twice = cfg.S.re && fromKey && url == lastUrl;
+        lastUrl = url;
+        if (twice && player.Current != null) { player.Stop(); return; }
+        if (twice && WithPad) { soundpad.IfPlaying(on => ui.Post(_ => { if (on) StopSounds(); else PlayNow(p, label, url); }, null)); return; }
+        PlayNow(p, label, url);
+    }
+    void PlayNow(Profile p, string label, string url)
+    {
         bool welcome = window != null && (!cfg.Done || checking); // pendant l'accueil et la vérification, rien ne part dans le micro
         PlaySound(p, url, label, welcome || cfg.S.@out != "mic", !welcome && cfg.S.@out != "speakers");
         window?.Send(new { t = "live", k = "play", label });
+        if (welcome) return;
+        cfg.Plays[url] = cfg.Plays.GetValueOrDefault(url) + 1;
+        if (!saveLater.Enabled) saveLater.Start();
+        if (cfg.S.say) Show(new { t = "now", n = label });
     }
     void PlaySound(Profile p, string url, string label, bool speakers, bool mic)
     {
@@ -321,6 +363,7 @@ sealed class App : ApplicationContext, IOutput
     /// <summary>Fichiers ou dossiers du PC, vers une soundboard existante ou une nouvelle.</summary>
     void AddPaths(Profile? p, IEnumerable<string> paths, string name = "")
     {
+        if (p?.top == true) { Say("« Les plus joués » se remplit toute seule."); return; }
         var list = paths.ToList();
         var files = list.SelectMany(f => Directory.Exists(f) ? Directory.EnumerateFiles(f).Order() : new[] { f }.AsEnumerable())
             .Where(f => Audio.Contains(Path.GetExtension(f).ToLowerInvariant())).ToList();
@@ -346,6 +389,14 @@ sealed class App : ApplicationContext, IOutput
         saveSoon.Start();
         Demo();
     }
+    bool pinned;
+    public void TogglePin()
+    {
+        pinned = !pinned;
+        Journal.Add("soundboard " + (pinned ? "affichée" : "rangée"));
+        Show(OverlayState());
+    }
+    object OverlayState() => new { t = "state", cfg.S, P = OnKnob is { Count: > 0 } shown ? shown : new() { Nothing }, act = engine.Act, pin = pinned };
     public void StopSounds() { player.Stop(); if (WithPad) soundpad.Stop(); }
     public void SelectCategory(string category) { if (category != "" && WithPad) soundpad.Select(category); }
     public void SystemMute() => Native.Press(0xAD, true);
@@ -370,8 +421,7 @@ sealed class App : ApplicationContext, IOutput
             var o = new OverlayWindow(environment, areas[overlays.Count]);
             o.Received += (kind, _) => { if (kind == "idle") o.Reveal(false); else if (kind == "busy") o.Reveal(true); else if (kind == "warm") o.Warm = true; };
             overlays.Add(o);
-            var shown = OnKnob;
-            o.Send(new { t = "state", cfg.S, P = shown.Count > 0 ? shown : new() { Nothing }, act = engine.Act });
+            o.Send(OverlayState());
         }
         while (overlays.Count > areas.Count) { overlays[^1].Dispose(); overlays.RemoveAt(overlays.Count - 1); }
         for (int k = 0; k < areas.Count; k++) overlays[k].Place(areas[k]);
@@ -438,7 +488,7 @@ sealed class App : ApplicationContext, IOutput
                 if (Contents() != own) SendSettings();
                 Configure();
                 PlaceOverlays();
-                foreach (var o in overlays) o.Send(new { t = "state", cfg.S, P = OnKnob is { Count: > 0 } k ? k : new() { Nothing }, act = engine.Act });
+                foreach (var o in overlays) o.Send(OverlayState());
                 window?.Send(new { t = "live", k = "act", id = engine.Active?.id ?? -1 });
                 saveSoon.Stop(); saveSoon.Start();
                 break;
@@ -446,6 +496,8 @@ sealed class App : ApplicationContext, IOutput
             case "move": MoveSound(m); break;
             case "drop": AddPaths(cfg.P.FirstOrDefault(x => x.id == m.GetProperty("id").GetInt32()), window!.Dropped); break;
             case "newfiles": if (PickFiles("Nouvelle soundboard") is { Length: > 0 } chosen) AddPaths(null, chosen, m.GetProperty("name").GetString()!); break;
+            case "top": MakeTop(); break;
+            case "theme": ShareTheme(m.GetProperty("n").GetString()!, m.GetProperty("text").GetString()!); break;
             case "outs": Task.Run(() => { var list = Player.Outputs(); ui.Post(_ => window?.Send(new { t = "outs", list }), null); }); break;
             case "apps": window?.Send(new { t = "apps", list = Foreground.Windows().Select(a => new { n = a.Name, w = a.Title }) }); break;
             case "admin": RestartAsAdmin(); break;
@@ -490,7 +542,7 @@ sealed class App : ApplicationContext, IOutput
     {
         Profile? Find(string name) => cfg.P.FirstOrDefault(x => x.id == m.GetProperty(name).GetInt32());
         var label = m.GetProperty("label").GetString()!;
-        if (Find("from") is not { } from || Find("to") is not { } to || from == to || !from.urls.TryGetValue(label, out var url)) return;
+        if (Find("from") is not { } from || Find("to") is not { } to || from == to || to.top || !from.urls.TryGetValue(label, out var url)) return;
         bool ours = from.own != null || from.add.Contains(url), local = from.add.Contains(url); // ours : rien à retirer dans Soundpad
         bool copy = m.GetProperty("copy").GetBoolean() || !ours && (to.own != null || !CanWrite);
         void Done()
@@ -619,7 +671,7 @@ sealed class App : ApplicationContext, IOutput
         Journal.Add("arrêt");
         waker.Unregister(null);
         front.Dispose();
-        if (saveSoon.Enabled) store.Save(cfg);
+        if (saveSoon.Enabled || saveLater.Enabled) store.Save(cfg);
         input.Dispose();
         soundpad.Dispose();
         player.Dispose();

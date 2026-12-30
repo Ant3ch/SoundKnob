@@ -54,6 +54,8 @@ public sealed class Settings
 
     public string tap { get; set; } = "rien";        // appui court : rien | muet | stop
 
+    public string dbl { get; set; } = "pin";         // double appui : pin (affiche la soundboard) | rien
+
     // touches et sons
     public Dictionary<string, string> fn { get; set; } = new() { ["0"] = "mute", ["."] = "dice", ["+"] = "again" };
     public List<ExtraKey> extra { get; set; } = new();
@@ -61,6 +63,9 @@ public sealed class Settings
     public string @out { get; set; } = "both";      // both | speakers | mic
     /// <summary>Touches cachées au jeu, une par une. Le pavé l'est au départ : Verr Num éteint, il enverrait des flèches.</summary>
     public Dictionary<string, bool> block { get; set; } = "0123456789.+-*/e".ToDictionary(c => c.ToString(), _ => true);
+
+    public bool re { get; set; }                     // réappuyer sur la touche d'un son l'arrête
+    public bool say { get; set; }                    // montrer le nom du son joué
 
     // sans Soundpad
     public string src { get; set; } = "pad";         // pad : synchronisé avec Soundpad | solo : SoundKnob seul
@@ -100,6 +105,7 @@ public sealed class Profile
     [JsonPropertyName("as")] public double Aspect { get; set; } = 1.5;
     public string img { get; set; } = "";
     public bool off { get; set; }                    // retiré du knob par l'utilisateur
+    public bool top { get; set; }                    // « Les plus joués », refaite à chaque lancement
     public List<string> g { get; set; } = new();     // jeux qui la mettent en place, par nom de programme
     // entretenu par la synchro
     public List<string>? own { get; set; }           // soundboard personnalisée : ses fichiers, dans l'ordre
@@ -125,6 +131,7 @@ public sealed class Config
     public int Ver { get; set; }                     // 0 : fichier d'avant la 1.1
     public Settings S { get; set; } = new();
     public List<Profile> P { get; set; } = new();
+    public Dictionary<string, int> Plays { get; set; } = new(); // fichier -> nombre de fois joué
     public List<string> Seen { get; set; } = new();
     public bool Done { get; set; }                   // accueil terminé
     public int NextId { get; set; }
@@ -193,7 +200,7 @@ public sealed class Store(string folder)
             using var doc = JsonDocument.Parse(text);
             if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("S", out _) || !doc.RootElement.TryGetProperty("P", out _)) return null;
             var c = Json.Read<Config>(text);
-            if (c?.S == null || c.P == null || c.P.Any(p => p?.s == null || p.m == null || p.add == null || p.urls == null || p.hk == null)) return null;
+            if (c?.S == null || c.P == null || c.Plays == null || c.P.Any(p => p?.s == null || p.m == null || p.add == null || p.urls == null || p.hk == null)) return null;
             foreach (var p in c.P) p.s = p.s.Concat(Profile.Empty9()).Take(9).ToArray();
             return Upgrade(c);
         }

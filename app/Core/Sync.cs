@@ -79,6 +79,21 @@ public static class Sync
         return made;
     }
 
+    /// <summary>Remet « Les plus joués » à jour : les 9 premiers prennent les touches 1 à 9. Jamais en cours d'usage, les touches bougeraient sous les doigts.</summary>
+    public static void Rank(Config cfg, Snapshot now)
+    {
+        if (cfg.P.FirstOrDefault(p => p.top) is not { } top) return;
+        var known = cfg.P.Where(p => !p.top).SelectMany(p => p.urls.Values).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var best = cfg.Plays.Where(x => known.Contains(x.Key)).OrderByDescending(x => x.Value).ThenBy(x => x.Key, StringComparer.Ordinal).Take(9).Select(x => x.Key).ToList();
+        if (best.Count == 0 || top.own != null && best.SequenceEqual(top.own)) return;
+        foreach (var p in cfg.P.Where(p => !p.top))
+            foreach (var (label, url) in p.urls) if (best.Contains(url) && !top.urls.ContainsValue(url)) top.urls.TryAdd(label, url);
+        top.own = best;
+        Update(top, Custom(cfg, top, now.Library), cfg.S);
+        top.s = Enumerable.Range(0, 9).Select(k => k < top.all.Count ? top.all[k] : "").ToArray();
+        top.m = new();
+    }
+
     /// <summary>Retire un son qui n'appartient pas à Soundpad.</summary>
     public static void Remove(Config cfg, Profile p, string url, Snapshot now)
     {

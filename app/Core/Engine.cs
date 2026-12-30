@@ -12,12 +12,14 @@ public interface IOutput
     void ForceRelease();
     void ActiveChanged();
     void ToggleQuiet();
+    void TogglePin();                                // garder la soundboard affichée, ou la ranger
 }
 
 /// <summary>Course du knob, validation et rôle des touches. Le temps est fourni par l'appelant.</summary>
 public sealed class Engine(IOutput output)
 {
-    const double StuckMs = 4000;
+    const double StuckMs = 4000, DoubleMs = 400;
+    double lastClick = double.NegativeInfinity;
     Settings s = new();
     List<Profile> list = new();
     readonly Random random = new();
@@ -100,6 +102,14 @@ public sealed class Engine(IOutput output)
         if (!Open)
         {
             if (now - lastNotch < s.dwell + 1000) return;
+            if (s.dbl == "pin" && now - lastClick < DoubleMs)
+            {
+                lastClick = double.NegativeInfinity;
+                if (s.tap == "muet") output.SystemMute(); // annule le muet du premier appui
+                output.TogglePin();
+                return;
+            }
+            lastClick = now;
             if (s.tap == "muet") output.SystemMute();
             else if (s.tap == "stop") output.StopSounds();
         }
@@ -173,6 +183,7 @@ public sealed class Engine(IOutput output)
                 if (keys.Count > 0) PlayOn(p, keys[random.Next(keys.Count)]);
                 break;
             case "quiet": output.ToggleQuiet(); return;
+            case "pin": output.TogglePin(); return;
             case "next": Pick((Sel + 1) % list.Count); break;
             case "prev": Pick((Sel + list.Count - 1) % list.Count); break;
             case var a when a.Length > 1 && a[0] == 'p' && int.TryParse(a[1..], out var id):

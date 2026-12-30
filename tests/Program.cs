@@ -186,6 +186,19 @@ foreach (var f in new[] { "essai1.log", "essai2.log" })
     Check("perso : son retiré", own.all.SequenceEqual(new[] { "40b" }) && own.s.Count(x => x != "") == 1, string.Join('|', own.s));
     Sync.Link(big, own); Sync.Apply(big, Parse(many.Append(Cat(70, "Best of", "40b", "z")).ToArray()));
     Check("perso copiée dans Soundpad : une seule soundboard", big.P.Count(p => p.n == "Best of") == 1 && own.t == 2 && own.s[1] == "40b", string.Join('|', own.s));
+    // double appui et classement
+    {
+        var fk = new Fake(); var en = new Engine(fk); var cfgDbl = new Settings { tap = "muet" }; en.Configure(cfgDbl, Fake.Profiles(3), 0);
+        en.Click(10000); en.Click(10250); Check("double appui : affiché, muet annulé", fk.Pins == 1 && fk.Muted == 2);
+        en.Click(10500); Check("troisième appui : un appui court normal", fk.Pins == 1 && fk.Muted == 3);
+        en.Click(11500); Check("deux appuis lents : pas un double", fk.Pins == 1 && fk.Muted == 4);
+        cfgDbl.dbl = "rien"; en.Click(20000); en.Click(20200); Check("double appui désactivé", fk.Pins == 1);
+        var rk = new Config(); Sync.Apply(rk, Parse(Cat(2, "A", "a", "b", "c"), Cat(3, "B", "z"))); var tp = Sync.Create(rk, "Top", new()); tp.top = true;
+        rk.Plays = new() { [@"C:\z.mp3"] = 5, [@"C:\b.mp3"] = 9, [@"C:\parti.mp3"] = 99 };
+        Sync.Rank(rk, Parse(Cat(2, "A", "a", "b", "c"), Cat(3, "B", "z")));
+        Check("les plus joués : ordre, touches, disparus ignorés", tp.all.SequenceEqual(new[] { "b", "z" }) && tp.s[0] == "b" && tp.s[1] == "z", string.Join('|', tp.s));
+        Sync.Rank(rk, Snapshot.Empty); Sync.Apply(rk, Snapshot.Empty); Check("les plus joués sans Soundpad", tp.t == 2 && tp.s[0] == "b");
+    }
     // sans Soundpad, puis retour
     var off = new Config(); Sync.Apply(off, Parse(Cat(2, "A", "a", "b"), Cat(3, "B", "z"))); var oa = off.P[0]; oa.s[7] = "b"; oa.s[1] = "";
     Sync.AddFiles(oa, new[] { @"D:\neuf.mp3", @"C:\a.mp3", @"D:\neuf.mp3" }); Sync.Apply(off, Snapshot.Empty);
@@ -309,5 +322,6 @@ sealed class Fake : IOutput
     public void ForceRelease() => Forced = true;
     public void ActiveChanged() { }
     public void ToggleQuiet() { }
+    public int Pins; public void TogglePin() => Pins++;
     public static List<Profile> Profiles(int n) => Enumerable.Range(0, n).Select(k => new Profile { id = k, n = "P" + k, cat = "Cat" + k, s = Enumerable.Range(1, 9).Select(q => "son" + q).ToArray() }).ToList();
 }
