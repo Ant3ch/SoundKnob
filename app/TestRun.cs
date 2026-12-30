@@ -28,7 +28,7 @@ sealed class TestRun(string folder, App app, bool fake)
         {
             for (int k = 0; k < (Environment.GetEnvironmentVariable("SK_PART") == "f" ? 10 : 100) && !(app.Linked && app.Config.P.Count > 0); k++) await Task.Delay(50);
             log.Add($"Soundpad relié : {app.Linked}, {app.Config.P.Count} catégories, sur le knob : {string.Join(", ", app.Config.P.Where(p => !p.off).Select(p => $"{p.n} ({p.t})"))}");
-            if (fake) { await (Environment.GetEnvironmentVariable("SK_PART") switch { "c" => Moves(log), "d" => Extras(log), "e" => Alone(log), "f" => Late(log), "g" => Css(log), "h" => Themes(log), "i" => News(log), "j" => Stuck(log), _ => Many(log) }); goto end; }
+            if (fake) { await (Environment.GetEnvironmentVariable("SK_PART") switch { "c" => Moves(log), "d" => Extras(log), "e" => Alone(log), "f" => Late(log), "g" => Css(log), "h" => Themes(log), "i" => News(log), "j" => Stuck(log), "k" => Centers(log), _ => Many(log) }); goto end; }
             if (Environment.GetEnvironmentVariable("SK_PART") == "b") goto partB;
             var boot = System.Diagnostics.Stopwatch.StartNew();
             while (!app.Overlays[0].Warm && boot.ElapsedMilliseconds < 8000) await Task.Delay(20);
@@ -239,15 +239,21 @@ sealed class TestRun(string folder, App app, bool fake)
         // jeu
         var board = app.Engine.Profiles[2];
         await w.Run($"document.querySelector('[data-view=sons]').click();cur=P.findIndex(q=>q.id=={board.id});sons();document.querySelector('#list [data-menu]').click()"); await Task.Delay(700);
-        log.Add($"fenêtres proposées : {await w.Run("APPS.length")}");
-        await w.Run("IN.apps({list:[{n:'JeuTest',w:'Mon jeu de test'}]})"); await Do("1");
-        await Do("{const e=document.querySelector('[data-game]');e.value='JeuTest';e.dispatchEvent(new Event('change',{bubbles:true}))}", 700);
+        await w.Run("document.querySelector('[data-b=game]').click()"); for (int k = 0; k < 60 && await w.Run("!!GAMES") != "true"; k++) await Task.Delay(100);
+        log.Add($"programmes proposés : {await w.Run("GAMES.length")}, dont Steam {await w.Run("GAMES.filter(g=>g.s).length")}, avec image {await w.Run("GAMES.filter(g=>g.i).length")}"); await Do("1");
+        log.Add("manifeste Steam : " + Games.Parse("\"AppState\"\n{\n\"appid\" \"620\"\n\"name\" \"Portal 2\"\n\"installdir\" \"Portal2\"\n\"LastPlayed\" \"1700000000\"\n}")?.Game + " ; dossier : " + Games.SteamDir(@"D:\Jeux\steamapps\common\Portal2\bin\portal2.exe") + " ; outil ignoré : " + (Games.Parse("\"appid\" \"228980\" \"name\" \"Redist\" \"installdir\" \"x\"") == null));
+        await w.Run("IN.games({list:[{k:'JeuTest',n:'Mon jeu de test',i:'',at:9}]})"); await Do("1");
+        await Do($"{{const e=document.querySelector('[data-gk=JeuTest]');e.value='{board.id}';e.dispatchEvent(new Event('change',{{bubbles:true}}))}}", 700);
         log.Add($"jeu lié : {string.Join(",", board.g)} ; enregistré après relecture : {string.Join(",", app.Config.P.Single(p => p.id == board.id).g)}");
         app.OnFront(new(10, "Autre")); log.Add($"autre programme : {app.Engine.Active!.n} (inchangé)");
         app.OnFront(new(11, "jeutest", Full: true)); await Task.Delay(500); log.Add($"jeu devant : {app.Engine.Active!.n} (attendu {board.n})");
         app.Engine.Choose(app.Engine.Profiles[0].id); app.OnFront(new(10, "Autre")); app.OnFront(new(11, "JeuTest", Full: true)); log.Add($"retour au jeu après un choix au knob : {app.Engine.Active!.n} (attendu {app.Engine.Profiles[0].n})");
         app.OnFront(new(12, "JeuTest", Full: true)); log.Add($"jeu relancé : {app.Engine.Active!.n} (attendu {board.n})");
-        await w.Run("document.querySelector('[data-gout]').click()"); await Task.Delay(500); log.Add($"jeu retiré : {app.Config.P.Single(p => p.id == board.id).g.Count == 0}");
+        // jeu quitté : retour à la soundboard d'avant, sauf choix fait entre-temps
+        app.Engine.Choose(app.Engine.Profiles[1].id); app.OnFront(new(13, "JeuTest", Full: true)); var during = app.Engine.Active!.n; app.OnFront(new(10, "Autre")); log.Add($"en jeu {during}, puis quitté : {app.Engine.Active!.n} (attendu {app.Engine.Profiles[1].n})");
+        app.OnFront(new(14, "JeuTest", Full: true)); app.Engine.Choose(app.Engine.Profiles[0].id); app.OnFront(new(10, "Autre")); log.Add($"quitté après un choix au knob : {app.Engine.Active!.n} (attendu {app.Engine.Profiles[0].n})");
+        using (var me = System.Diagnostics.Process.GetCurrentProcess()) { app.OnFront(new(me.Id, "JeuTest", Full: true)); app.OnFront(new(10, "Autre")); log.Add($"jeu encore ouvert derrière : {app.Engine.Active!.n} (attendu {board.n})"); }
+        await w.Run("{const e=document.querySelector('[data-gk=JeuTest]');e.value='';e.dispatchEvent(new Event('change',{bubbles:true}))}"); await Task.Delay(500); log.Add($"jeu retiré : {app.Config.P.Single(p => p.id == board.id).g.Count == 0}");
         // administrateur
         await Task.Delay(1200);
         app.OnFront(new(13, "PetiteFenetre", true, false)); await Task.Delay(300); log.Add($"fenêtre administrateur qui n'est pas un jeu : {(app.Overlays[0].OnScreen ? "ALERTE" : "rien")}");
@@ -396,7 +402,7 @@ sealed class TestRun(string folder, App app, bool fake)
             log.Add($"{style} : {all - left.Count}/{all}{(left.Count > 0 ? ", ABSENTS " + string.Join(" ; ", left) : "")}");
         }
         log.Add("formats absents : " + string.Join(" ; ", formats));
-        (s.style, s.layout) = ("vitre", "band"); app.Republish(); await Task.Delay(300);
+        (app.Config.S.style, app.Config.S.layout) = ("vitre", "band"); app.Republish(); await Task.Delay(300);
         var pad = Names("touches"); app.OnInput(new(InputKind.Peek, 1)); await Task.Delay(300); foreach (var c in pad.ToList()) if (await Has(c)) pad.Remove(c); app.OnInput(new(InputKind.Peek, 0));
         app.Show(new { t = "vol", v = 60 }); await Task.Delay(300); foreach (var c in pad.ToList()) if (await Has(c)) pad.Remove(c);
         pad.Remove(".touches .tb .on"); // vu plus bas
@@ -425,6 +431,7 @@ sealed class TestRun(string folder, App app, bool fake)
         await w.Run("wordShut();document.querySelector('[data-do=skip]').click();P.slice(0,3).forEach(q=>q.off=false);S.accent='#123456';S.css='.pane { outline: 1px solid red; }';S.crans=5;save();sons()"); await Task.Delay(900);
         await w.Run("document.querySelector('[data-view=regl]').click();document.querySelector('[data-pg=themes]').click()"); await Task.Delay(500);
         async Task Shot(string n) { using var f = File.Create(Path.Combine(folder, n)); await w.Snapshot(f); }
+        if (Environment.GetEnvironmentVariable("SK_FORMAT") is { } format) { await w.Run($"S.layout='{format}';save()"); await Task.Delay(300); }
         int count = int.Parse(await w.Run("THEMES.length")); var o = app.Overlays[0]; var bad = new List<string>();
         for (int k = 0; k < count; k++)
         {
@@ -442,9 +449,10 @@ sealed class TestRun(string folder, App app, bool fake)
         await Task.Delay(600); log.Add("animations figées quand rien n'est affiché : " + await o.Run("document.body.classList.contains('still')+' '+document.getAnimations().filter(a=>a.playState=='running').length"));
         await w.Run("document.querySelector('[data-th=\"-1\"]').click()"); await Task.Delay(500);
         log.Add($"ma propre apparence revenue : {app.Config.S.accent} {app.Config.S.css}, réglage du knob intact : {app.Config.S.crans}");
+        if (Environment.GetEnvironmentVariable("SK_FORMAT") != null) { log.Add("erreurs : " + await o.Run("JSON.stringify(window.__err||[])")); return; }
         // partir d'un thème, le modifier, l'enregistrer, le partager, le relire
         await w.Run("theme(allThemes().findIndex(t=>t.n=='Noël'));document.querySelector('[data-do=tedit]').click()"); await Task.Delay(400); await Shot("b3.png");
-        await w.Run("{const e=document.querySelector('[data-css]');e.value=e.value.replace('#14532d','#7a1020');e.dispatchEvent(new Event('input',{bubbles:true}))};document.querySelector('[data-do=tkeep]').click()"); await Task.Delay(400);
+        await w.Run("{const e=document.querySelector('[data-css]');e.value=e.value.replaceAll('#14532d','#7a1020');e.dispatchEvent(new Event('input',{bubbles:true}))};document.querySelector('[data-do=tkeep]').click()"); await Task.Delay(400);
         log.Add("nom proposé : " + await w.Run("document.querySelector('#tname').value")); await w.Run("document.querySelector('#tname').value='Noël rouge';document.querySelector('[data-do=tsave]').click()"); await Task.Delay(600); await Shot("b4.png");
         log.Add("enregistré : " + await w.Run("S.themes.map(t=>t.n).join()+', coché '+document.querySelector('.tc[aria-pressed=true]').innerText.trim()+', original intact '+(allThemes().find(t=>t.n=='Noël').l.css.includes('#14532d'))+', à l’écran '+S.css.includes('#7a1020')"));
         log.Add("relu depuis le disque : " + (new Store(app.DataFolder).Load().S.Other?["themes"].GetArrayLength() ?? 0) + " thème");
@@ -481,7 +489,10 @@ sealed class TestRun(string folder, App app, bool fake)
         app.Engine.Choose(app.Engine.Profiles[0].id); await Task.Delay(1200);
         Key("1"); await Task.Delay(350); log.Add("nom du son : " + await Text()); await Over("a3.png"); await Task.Delay(1700); log.Add("puis écran libre : " + !o.OnScreen);
         Key("1"); await Task.Delay(500); Key("2"); await Task.Delay(300); Key("2"); await Task.Delay(300); Key("3"); await Task.Delay(300);
-        // SoundKnob seul, vrai fichier
+        // une autre catégorie que la première : le numéro du son n'est pas sa place
+        app.Engine.Choose(app.Engine.Profiles[1].id); await Task.Delay(300); Key("2"); await Task.Delay(500); var before = File.ReadAllText(Path.Combine(app.DataFolder, "journal.txt")).Contains("refusé"); log.Add($"son de la deuxième catégorie ({app.Engine.Active!.n}) : {(before ? "REFUSÉ" : "joué")}"); app.Engine.Choose(app.Engine.Profiles[0].id); await Task.Delay(300);
+        // SoundKnob seul, vrai fichier, après lecture du volume de Windows (« Vérifier le clavier »)
+        for (int k = 0; k < 5; k++) Volume.Read(); var level = Volume.Read(); log.Add($"volume de Windows lisible : {level is { Level: >= 0 and <= 100 }}, inchangé : {level == Volume.Read()}");
         await w.Run("S.src='solo';save()"); await Task.Delay(500);
         var ended = 0; app.Player.Ended += _ => ended++;
         var url = Directory.GetFiles(Environment.GetEnvironmentVariable("SK_SONS")!, "*.mp3")[0]; var b = app.Engine.Active!; b.urls[b.s[0]] = url;
@@ -493,6 +504,7 @@ sealed class TestRun(string folder, App app, bool fake)
         await w.Run("document.querySelector('[data-do=top]').click()"); await Task.Delay(700); await Shot("b2.png");
         var top = app.Config.P.FirstOrDefault(p => p.top); log.Add($"les plus joués : {top?.n} = {string.Join(", ", top?.all ?? new())} ; ajout proposé {await w.Run("!!document.querySelector('[data-do=addto]')")}");
         await w.Run("document.querySelector('[data-view=regl]').click();document.querySelector('[data-pg=info]').click()"); await Task.Delay(500); await Shot("b3.png"); log.Add("à propos : " + await w.Run("document.querySelector('#form').innerText"));
+        await w.Run("document.querySelector('[data-do=update]').click()"); await Task.Delay(2500); log.Add("mise à jour : " + await w.Run("document.querySelector('#toast').textContent"));
         await w.Run("document.querySelector('[data-pg=knob]').click()"); await Task.Delay(300); await Shot("b4.png"); await w.Run("document.querySelector('[data-pg=touches]').click()"); await Task.Delay(300); await Shot("b5.png");
         log.Add("erreurs : " + await w.Run("JSON.stringify(window.__err||[])") + await o.Run("JSON.stringify(window.__err||[])"));
     }
@@ -531,6 +543,36 @@ sealed class TestRun(string folder, App app, bool fake)
         // rien sur le knob, comme sur la capture
         await w.Run("P.forEach(q=>q.off=true);save();sons()"); await Task.Delay(700); app.Config.S.mode = "click"; app.Republish();
         for (int k = 0; k < 3; k++) In(InputKind.Notch, 1); await Task.Delay(200); In(InputKind.Mode, 1); await Task.Delay(700); In(InputKind.Mode, 0); await Task.Delay(3200); log.Add("rien sur le knob, tourné puis cliqué : " + (o.OnScreen ? "FIGÉ" : "disparu"));
+        log.Add("erreurs : " + await w.Run("JSON.stringify(window.__err||[])") + await o.Run("JSON.stringify(window.__err||[])"));
+    }
+
+    /// <summary>Écart entre le milieu de l'affichage et celui de l'image, du nom, du nombre et de la barre.</summary>
+    async Task Centers(List<string> log)
+    {
+        var w = app.OpenSettings(quiet: true); await Loaded(w); var o = app.Overlays[0]; await w.Run("S.lean=false;S.loop=true;save()");
+        await w.Run("wordShut();document.querySelector('[data-do=skip]').click();P.slice(0,3).forEach(q=>q.off=false);save();sons()"); await Task.Delay(900);
+        int n = 1; bool pages = Environment.GetEnvironmentVariable("SK_CAS") == "pages";
+        if (!pages) foreach (var style in new[] { "vitre", "rythme", "oblique", "machine", "gommettes" })
+            foreach (var layout in new[] { "band", "caro", "wheel", "list", "mini" })
+            {
+                (app.Config.S.style, app.Config.S.layout) = (style, layout); app.Republish(); await Task.Delay(300);
+                for (int k = 0; k < 6; k++) app.OnInput(new(InputKind.Notch, 1, Held: true)); await Task.Delay(700);
+                using (var f = File.Create(Path.Combine(folder, $"c{n++:00}.png"))) await o.Snapshot(f);
+                var r = await o.Run("""
+                    (()=>{const box=e=>{const r=document.createRange();r.selectNodeContents(e);const b=e.matches('.im,.gauge,.dwell')?e.getBoundingClientRect():r.getBoundingClientRect();return b},P=document.querySelector('#sel').getBoundingClientRect(),c=P.x+P.width/2,k=P.width/document.querySelector('#sel').offsetWidth;
+                    return ['.ni.on .im','.it.on .im','.nn b','.nn small','.gauge','.cap b','.cap span','.ccap b','.ccap span','.dwell'].map(q=>{const e=[...document.querySelectorAll('#sel '+q)].find(e=>getComputedStyle(e).visibility!='hidden'&&+getComputedStyle(e.closest('.nn')||e).opacity>.5);if(!e)return'';const b=box(e);return q+' '+Math.round((b.x+b.width/2-c)/k)}).filter(Boolean).join(', ')})()
+                    """);
+                log.Add($"{style} {layout} : {r}"); app.OnInput(new(InputKind.Release)); await Task.Delay(450);
+            }
+        (app.Config.S.style, app.Config.S.layout) = ("vitre", "band"); app.Republish(); await Task.Delay(300);
+        app.TogglePin(); await Task.Delay(450); using (var f = File.Create(Path.Combine(folder, $"c{n++:00}.png"))) await o.Snapshot(f); app.TogglePin(); await Task.Delay(400);
+        foreach (var m in new object[] { new { t = "vol", v = 40 }, new { t = "now", n = "Un son" }, new { t = "empty" } }) { app.Show(m); await Task.Delay(450); using (var f = File.Create(Path.Combine(folder, $"c{n++:00}.png"))) await o.Snapshot(f); }
+        if (pages) { await w.Run("sons()"); await Task.Delay(300); using var f = File.Create(Path.Combine(folder, "g9.png")); await w.Snapshot(f); }
+        int g = 1; if (pages) foreach (var page in new[] { "knob", "ecran", "themes", "touches", "jeux", "sons", "app", "info" })
+        {
+            await w.Run($"document.querySelector('[data-view=regl]').click();document.querySelector('[data-pg={page}]').click()"); await Task.Delay(page == "jeux" ? 2500 : 350);
+            using var f = File.Create(Path.Combine(folder, $"g{g++}.png")); await w.Snapshot(f);
+        }
         log.Add("erreurs : " + await w.Run("JSON.stringify(window.__err||[])") + await o.Run("JSON.stringify(window.__err||[])"));
     }
 }

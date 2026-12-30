@@ -489,6 +489,56 @@ body.big{grid-template-columns:0 0 minmax(0,1fr)}body.big nav,body.big #page{dis
 .touches .vt{display:flex;justify-content:space-between;gap:40px;width:320px}.touches .vt b{font-variant-numeric:tabular-nums}.touches .vb{height:8px;border-radius:4px;background:#ffffff26;overflow:hidden}.touches .vb i{display:block;height:100%;border-radius:4px;background:var(--al)}
 .touches .tb{display:flex;gap:9px;margin-bottom:14px}.touches .tb i{display:block;opacity:.45;border-radius:9px;padding:3px}.touches .tb .on{opacity:1;box-shadow:0 0 0 2px var(--ar)}.touches .tb .ic{font-size:36px;border-radius:calc(var(--r)*.36em)}
 .touches .tn{color:#ffffffa6;font-size:15px;margin-top:6px}
+/* ═════════ STYLE V3 ═════════ */
+/* ── Vitre : un volet Windows neutre. La couleur choisie encadre l'image choisie, comme dans Alt+Tab ── */
+.net .pane{border-radius:calc(var(--r)*16px);background:color-mix(in srgb,#1d1e20 calc(var(--op)*100%),transparent);box-shadow:0 3px 12px #0007,inset 0 0 0 1px #ffffff24}
+.net .rail{border-radius:calc(var(--r)*16px)}
+.net .ni .im{border-radius:calc(var(--r)*.3em)}
+.net:not(.list,.mini) .ni.on .im{outline:calc(var(--ring)*1.5) solid var(--ar);outline-offset:4px}
+.net .ni.on .ic:not(.im){color:var(--ar)}
+/* le nom est seul sur sa ligne, donc exactement sous l'image */
+.net .nn{flex-direction:column;align-items:center;gap:1px}
+.net .nn b{font-weight:600}
+.net .nn small{font-size:15px;line-height:1.25;color:#ffffffb8}
+.net.noct .nn{translate:0 9px}.net.nonm .nn{translate:0 8px}
+.net .gauge{width:44px;margin-left:-22px;border-radius:0}
+.net.list .ni small,.net.mini .ni small{color:#ffffffb8}
+.net.list .hl{left:0;right:0;border-radius:0;background:color-mix(in srgb,var(--ar) 18%,#0000);box-shadow:inset 0 2px var(--ar),inset 0 -2px var(--ar)}
+/* Une ligne n'a pas la place d'un cadre : la couleur prend le fond et le contour */
+.net.mini .pane{background:color-mix(in srgb,color-mix(in srgb,var(--a) 34%,#1d1e20) calc(var(--op)*100%),transparent);box-shadow:0 3px 12px #0007,inset 0 0 0 max(1px,var(--ring)) var(--ar)}
+
+/* ── Touches et petits messages : centrés, et pas plus larges que leur contenu ── */
+.touches .pin{min-width:190px;padding:15px 20px 17px;border-radius:calc(var(--r)*16px);background:color-mix(in srgb,#1d1e20 calc(var(--op)*100%),transparent);box-shadow:0 3px 12px #0007,inset 0 0 0 1px #ffffff24}
+.touches .tt,.touches .tn{text-align:center}.touches .vt{text-align:left}
+.touches .tb{justify-content:center;gap:7px;margin-bottom:11px}
+.touches .tb i{border-radius:calc(var(--r)*14px);opacity:.6}.touches .tb .on{box-shadow:0 0 0 max(2px,var(--ring)) var(--ar)}
+.touches .tl{justify-content:center;gap:4px 28px}
+.touches .tk{width:auto;max-width:230px;border-radius:0}
+.touches kbd{border-radius:calc(var(--r)*6px);box-shadow:inset 0 0 0 1px var(--ar)}
+.touches .vb,.touches .vb i{border-radius:0}.touches .vb i{background:var(--ar)}
+
+/* ── Nom et nombre l'un sous l'autre, dans l'axe, pour les autres styles ── */
+.caro:not(.machine) .ccap{flex-direction:column;align-items:center;gap:0;padding:6px 26px 9px;bottom:0}
+.rythme.caro,.oblique.caro,.gommettes.caro{height:384px}
+.gommettes.caro .ccap{gap:4px}
+.oblique.caro .dwell{bottom:-9px}.gommettes.caro .dwell{bottom:-8px}
+.mini:not(.net) .mn:not(.lcd){justify-content:center;padding:0 20px}
+/* Machine : quatre soundboards ou moins, les pads se mettent au milieu */
+.machine.band .it{left:calc(318px + var(--cx)*98px + max(0,4 - var(--n))*49px);top:calc(22px + var(--cy)*84px + clamp(0,5 - var(--n),1)*42px)}
+
+/* ── Matières franches : ni halo ni flou de couleur ── */
+.case,.machine.pad .pin{background:color-mix(in srgb,#cfcfca calc(var(--op)*100%),transparent);border-radius:calc(var(--r)*16px);box-shadow:inset 0 1px #fff,inset 0 -3px #0003,0 0 0 1px #0008,0 4px 12px #0007}
+.lcd{background:var(--ll);border-radius:calc(var(--r)*6px);box-shadow:inset 0 2px #0003,0 0 0 4px #242424}
+.rub{background:#353537;border-radius:calc(var(--r)*10px);box-shadow:inset 0 1px #ffffff30,0 3px 0 #101011}
+.lit{background:var(--g);color:var(--og);box-shadow:inset 0 0 0 2px #fff,0 1px 0 #101011}
+.knob{box-shadow:0 4px 8px #0008,0 0 0 2px #0a0a0a}.knob::before{background:#343436}
+@keyframes led{0%,60%{background:var(--a)}}
+.machine.caro .on .fr{box-shadow:0 0 0 5px var(--a),0 4px 12px #0007}
+.caro .fr{box-shadow:0 4px 12px #0007}
+.oblique .plate{box-shadow:0 4px 12px #0007}
+.stk{box-shadow:0 2px 5px #0006}.cut{filter:drop-shadow(0 2px 1px #0007)}
+.rythme .cap,.rythme.caro .ccap{text-shadow:none}
+/* ═════════ FIN V3 ═════════ */
 /* un thème animé ne coûte rien tant que rien n'est à l'écran */
 .still *,.still *::before,.still *::after{animation-play-state:paused!important}
 /* ───────── Mode affichage en jeu : fond transparent ───────── */
@@ -577,7 +627,7 @@ const FIX=()=>S.style!='vitre'&&(S.layout=='wheel'||S.style=='machine'&&['band',
 const view=()=>{if(!paged())return P.map((_,i)=>i);const b=Math.floor(sel/8)*8;return P.slice(b,b+8).map((_,k)=>b+k)};
 /* Vitre : la position est un nombre continu qui rejoint le knob par un ressort. Tout se déduit de l'écart d de
    chaque soundboard à cette position, donc un quart de cran se voit déjà. */
-const GEO={band:{w:0,h:190,z:84,y:66,ty:128,by:172},caro:{w:760,h:338,z:200,y:130,ty:254,by:318},wheel:{w:560,h:250,z:82,y:70,ty:172,by:218},list:{w:330,h:270,z:38,y:135},mini:{w:268,h:54,z:34,y:27}};
+const GEO={band:{w:0,h:204,z:84,y:62,ty:118,by:186}, caro:{w:760,h:340,z:200,y:122,ty:238,by:320}, wheel:{w:560,h:258,z:82,y:62,ty:172,by:240}, list:{w:330,h:270,z:38,y:135}, mini:{w:268,h:54,z:34,y:27}};
 let net=null;
 function netBuild(){
   const L=S.layout=='none'?'mini':S.layout,g=GEO[L],hid=sel$.classList.contains('off'),w=g.w||Math.max(340,Math.min(600,N*108+90)),row=L=='list'||L=='mini';
@@ -591,11 +641,11 @@ function netDraw(){
   const{L,g,x,it,nn,bar,ticks,pop}=net,R=N<3?1.6:Math.max(1.5,Math.min(3.4,N/2));
   for(let i=0;i<it.length;i++){
     const d=N==1?0:wrapD(i-x),a=Math.abs(d),q=a<1?(1+Math.cos(Math.PI*a))/2:0,o=Math.max(0,Math.min(1,(R-a)/.7)),s=Math.sign(d)*Math.min(a,1),e=it[i];
-    let X=0,Y=g.y,k=1,O=o*(.5+.5*q);
+    let X=0,Y=g.y,k=1,O=o*(.7+.3*q);
     if(L=='band'){X=d*92+s*18;k=.62+.38*q}
     else if(L=='caro'){X=d*168+s*34;k=.58+.42*q}
     else if(L=='wheel'){const t=d*15.5*Math.PI/180;X=430*Math.sin(t);Y+=430*(1-Math.cos(t));k=.62+.38*q}
-    else if(L=='list'){Y+=d*52;k=.88+.12*q;O=o*(.45+.55*q)}
+    else if(L=='list'){Y+=d*52;k=1;O=o*(.7+.3*q)}
     else{Y+=d*50;O=q}
     k*=1+pop*q;
     e.style.visibility=O<.01?'hidden':'visible';e.style.opacity=O;
@@ -659,7 +709,7 @@ function moveSel(first){
   const go=e=>{if(!first)restart(e,'go')};
   const cap=$('.cap',sel$);if(cap){cap.innerHTML=st=='gommettes'?`<b class="cut">${n}</b>`:`${st=='vitre'&&L=='wheel'?vis(p):''}<b>${n}</b><span>${p.t} sons</span>`;go(cap)}
   const cc=$('.ccap',sel$);if(cc)cc.innerHTML=st=='machine'?dots([p.n,`${sel+1}/${N}  ${p.t} sons`],{cols:112,rows:22}):`<b class="${st=='gommettes'?'cut':''}">${n}</b><span>${p.t} sons</span>`;
-  const mn=$('.mn',sel$);if(mn){mn.classList.toggle('lcd',st=='machine');mn.innerHTML=st=='machine'?ic(p.i)+dots([p.n,`${sel+1}/${N}  ${p.t} sons`],{cols:112,rows:22}):`${vis(p)}<div><b>${n}</b><span>${p.t} sons, profil ${sel+1} sur ${N}</span></div>`;go(mn)}
+  const mn=$('.mn',sel$);if(mn){mn.classList.toggle('lcd',st=='machine');mn.innerHTML=st=='machine'?ic(p.i)+dots([p.n,`${sel+1}/${N}  ${p.t} sons`],{cols:112,rows:22}):`${vis(p)}<div><b>${n}</b><span>${p.t} sons</span></div>`;go(mn)}
   const tag=$('.tag',sel$);if(tag)tag.innerHTML=`${p.t}<small>sons</small>`;
   const pl=$('.plate',sel$);if(pl){$('.pi',pl).innerHTML=`${vis(p)}<div><b>${n}</b><span>${p.t} sons</span></div>`;go(pl)}
   const lcd=$('[data-lcd]',sel$);if(lcd&&L!='list')lcd.innerHTML=L=='band'?dots(wrap(p.n,11),{cols:60,rows:22})+dots([`${sel+1}/${N}   ${p.t} sons`],{cols:60,tight:1}):dots([p.n,`${sel+1}/${N}  ${p.t} sons`],{cols:112});

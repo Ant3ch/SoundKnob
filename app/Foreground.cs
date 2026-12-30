@@ -6,12 +6,13 @@ namespace SoundKnob;
 
 /// <param name="Elevated">Lancé en administrateur : Windows ne nous transmet alors ni le knob ni les touches.</param>
 /// <param name="Full">Occupe tout l'écran, comme un jeu.</param>
-sealed record FrontApp(int Pid, string Name, bool Elevated = false, bool Full = false, string Title = "");
+sealed record FrontApp(int Pid, string Name, bool Elevated = false, bool Full = false, string Title = "", string Path = "");
 
 /// <summary>Programme placé devant. Lecture de son nom et de ses droits seulement : rien n'est ouvert ni modifié dans le jeu.</summary>
 sealed class Foreground : IDisposable
 {
     [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
+    [DllImport("dwmapi")] static extern int DwmGetWindowAttribute(IntPtr h, int what, out int value, int size);
     delegate bool EnumProc(IntPtr h, IntPtr l);
     [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
     [DllImport("user32")] static extern bool GetWindowRect(IntPtr h, out RECT r);
@@ -40,8 +41,18 @@ sealed class Foreground : IDisposable
         if (pid == 0 || pid == Environment.ProcessId) return;
         bool full = GetWindowRect(h, out var r) && Screen.FromHandle(h).Bounds is var b && r.L <= b.Left && r.T <= b.Top && r.R >= b.Right && r.B >= b.Bottom;
         if (last is { } l && l.Pid == pid && l.Full == full) return;
-        last = new FrontApp(pid, NameOf(pid), IsElevated(pid), full);
+        last = new FrontApp(pid, NameOf(pid), IsElevated(pid), full, Path: PathOf(pid));
         if (last.Name != "") Changed?.Invoke(last);
+    }
+
+    [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr h, int flags, StringBuilder s, ref int size);
+    /// <summary>Emplacement du programme, ou vide s'il est protégé.</summary>
+    static string PathOf(int pid)
+    {
+        var p = OpenProcess(0x1000, false, pid);
+        if (p == IntPtr.Zero) return "";
+        try { var s = new StringBuilder(1024); int n = 1024; return QueryFullProcessImageName(p, 0, s, ref n) ? s.ToString() : ""; }
+        finally { CloseHandle(p); }
     }
 
     static string NameOf(int pid)
@@ -73,11 +84,11 @@ sealed class Foreground : IDisposable
         EnumWindows((h, _) =>
         {
             var s = new StringBuilder(200);
-            if (!IsWindowVisible(h) || GetWindowText(h, s, 200) == 0) return true;
+            if (!IsWindowVisible(h) || DwmGetWindowAttribute(h, 14, out int hidden, 4) == 0 && hidden != 0 || GetWindowText(h, s, 200) == 0) return true;
             GetWindowThreadProcessId(h, out int pid);
             if (pid == Environment.ProcessId || found.Any(a => a.Pid == pid)) return true;
             var name = NameOf(pid);
-            if (name != "" && !Not.Contains(name, StringComparer.OrdinalIgnoreCase) && found.All(a => a.Name != name)) found.Add(new(pid, name, Title: s.ToString()));
+            if (name != "" && !Not.Contains(name, StringComparer.OrdinalIgnoreCase) && found.All(a => a.Name != name)) found.Add(new(pid, name, Title: s.ToString(), Path: PathOf(pid)));
             return true;
         }, 0);
         return found.OrderBy(a => a.Title, StringComparer.CurrentCultureIgnoreCase).ToList();

@@ -139,16 +139,29 @@ textarea{width:100%;margin-top:8px;border:1px solid var(--line);border-radius:4p
 /* thèmes */
 .themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;padding:10px 4px}
 .tc{border-radius:8px;padding:12px;background:light-dark(#8d9298,#3c4045);height:96px;display:grid}.tc:hover{filter:brightness(1.12)}.tc[aria-pressed=true]{outline:2px solid var(--txt);outline-offset:2px}
-.tv{position:relative;zoom:.55;color:#fff;font-family:"Segoe UI Variable Display","Segoe UI",sans-serif;display:block}
-.tv .pane{position:absolute;inset:0;border-radius:calc(var(--r)*28px);background:color-mix(in srgb,var(--a) 13%,#191a1d);box-shadow:0 8px 20px #0005,inset 0 0 0 var(--ring) var(--ar)}
-.tv .ni{position:absolute;left:50%;top:16px;translate:-50% 0}.tv .im{display:block;width:52px;height:52px;border-radius:calc(var(--r)*.42*52px);background:var(--a)}
-.tv .nn{position:absolute;left:0;right:0;bottom:16px;text-align:center;font-size:21px;line-height:1.2;white-space:nowrap}
+.tv{position:relative;zoom:.55;color:#fff;font-family:"Segoe UI",sans-serif;display:block;--z:52px}
+.tv .pane{position:absolute;inset:0;border-radius:calc(var(--r)*16px);background:#1d1e20;box-shadow:inset 0 0 0 1px #ffffff24}
+.tv .ni{position:absolute;left:50%;top:16px;translate:-50% 0}.tv .im{display:block;width:48px;height:48px;border-radius:calc(var(--r)*.3*48px);background:var(--a);outline:calc(var(--ring)*1.5) solid var(--ar);outline-offset:3px}
+.tv .nn{position:absolute;left:0;right:0;bottom:13px;text-align:center;font-size:21px;line-height:1.2;white-space:nowrap}
 .tx{background:#0b0b0de0;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:0 12px;align-content:center}.tx b{width:100%;text-align:center;font-size:21px;margin-top:10px}
 .tx .xs{width:42px;height:42px;background:#ffffff3d}.tx .xs:nth-child(2){background:var(--a);width:54px;height:54px}
 .x-rythme{border-block:3px solid #fff}.x-rythme .xs{border-radius:50%;border:3px solid #fff}.x-rythme b{font-style:italic}
 .x-oblique .xs{transform:skewX(-14deg)}.x-oblique b{font-family:Bahnschrift,sans-serif;text-transform:uppercase}
-.x-machine{background:#cfcfca;border-radius:calc(var(--r)*28px);color:#1d1d1b}.x-machine .xs{background:#2c2c2e;border-radius:8px}.t35.x-machine{background:#2a2b2f;color:#fff}
+.x-machine{background:#cfcfca;border-radius:calc(var(--r)*14px);color:#1d1d1b}.x-machine .xs{background:#2c2c2e;border-radius:4px}
 .x-gommettes{background:none}.x-gommettes .xs{border:5px solid #fff;border-radius:calc(var(--r)*24px)}.x-gommettes b{font-weight:900;color:#1b1512;-webkit-text-stroke:5px #fff;paint-order:stroke fill}
+.xd.x-rythme{background:#16120e}.xd.x-rythme b{color:#ffe0a6}.xd.x-oblique .xs:nth-child(2){box-shadow:inset 0 4px #fff,inset 0 -4px #fff}.xd.x-machine{background:#232427;color:#fff}
 .tc:not(:hover) .tv *{animation-play-state:paused!important}
 
 .tbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 4px 0;position:sticky;top:-8px;background:var(--pane);z-index:2;padding-bottom:8px}.tbar input{width:170px}
+
+/* centrage : colonne au milieu quand il n'y a pas d'aperçu, bords alignés sur le titre */
+#regl.solo #form>*{max-width:640px;margin-inline:auto}
+.themes{padding:10px 0;margin-inline:0}.tbar{padding-inline:0}
+aside{justify-content:flex-start}aside .btns{justify-content:center}
+.btn,.ib,.kb,kbd{display:inline-flex;align-items:center;justify-content:center}.btn[hidden]{display:none!important}
+.cat .side{display:none}.cat:hover .side,.cat .side:focus,.cat.out .side{display:flex}
+.empty .btn,.hint .btn{margin-top:8px}.hint.warn .btn{display:flex;width:100%}
+/* jeux */
+.game .lb{gap:12px;min-width:0;flex:1}.game .lb img,.game .lb i{width:28px;height:28px;border-radius:5px;flex:none}.game .lb i{display:grid;place-items:center;background:var(--sel);font-style:normal;font-weight:600}
+.game .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#form .gh{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}.gh .btn,.gh input{font-weight:400;font-size:13.5px}.gh input{width:170px}

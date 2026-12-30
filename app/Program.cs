@@ -96,6 +96,8 @@ sealed class App : ApplicationContext, IOutput
     readonly Foreground front = new();
     string admin = "";                               // jeu en administrateur : Windows nous cache alors le knob et les touches
     string gameDone = "";
+    readonly Games games;
+    (int Pid, int Board, int Before)? playing;       // jeu qui a changé la soundboard
     SettingsWindow? window;
     Snapshot now = Snapshot.Empty;
     string status = "";
@@ -110,6 +112,7 @@ sealed class App : ApplicationContext, IOutput
         DataFolder = data;
         SynchronizationContext.SetSynchronizationContext(ui = new WindowsFormsSynchronizationContext());
         store = new Store(data);
+        games = new Games(data);
         cfg = store.Load();
         Sync.Rank(cfg, now);
         engine = new Engine(this);
@@ -200,6 +203,12 @@ sealed class App : ApplicationContext, IOutput
     /// <summary>Un autre programme est passé devant.</summary>
     internal void OnFront(FrontApp a)
     {
+        lock (games) games.Note(a);
+        if (playing is { } g && g.Pid != a.Pid && !Alive(g.Pid))
+        {
+            playing = null; // le jeu est fermé : retour à la soundboard d'avant, sauf si une autre a été choisie entre-temps
+            if (cfg.S.back && !engine.Open && engine.Active?.id == g.Board && OnKnob.Any(p => p.id == g.Before)) engine.Choose(g.Before);
+        }
         var name = a.Elevated && !Environment.IsPrivilegedProcess && a.Full ? a.Name : "";
         if (name != "" && name != admin)
         {
@@ -209,10 +218,49 @@ sealed class App : ApplicationContext, IOutput
             Show(new { t = "note", a = $"« {name} » peut bloquer le knob", b = "Il tourne en administrateur. Va dans SoundKnob, Réglages, Application." });
         }
         // Une seule fois par lancement du jeu : ensuite, le choix fait au knob est respecté.
-        if (OnKnob.FirstOrDefault(p => p.g.Contains(a.Name, StringComparer.OrdinalIgnoreCase)) is not { } board || gameDone == $"{a.Name.ToLowerInvariant()} {a.Pid}") return;
+        if (OnKnob.FirstOrDefault(p => p.g.Contains(a.Name, StringComparer.OrdinalIgnoreCase) || a.Path != "" && p.g.Contains(Games.SteamDir(a.Path), StringComparer.OrdinalIgnoreCase)) is not { } board || gameDone == $"{a.Name.ToLowerInvariant()} {a.Pid}") return;
         if (engine.Open || paused) { front.Again(); return; }
         gameDone = $"{a.Name.ToLowerInvariant()} {a.Pid}";
-        if (engine.Active?.id != board.id) engine.Choose(board.id);
+        if (engine.Active?.id == board.id) return;
+        playing = (a.Pid, board.id, engine.Active?.id ?? -1);
+        engine.Choose(board.id);
+    }
+
+    static bool Alive(int pid)
+    {
+        try { using var p = Process.GetProcessById(pid); return !p.HasExited; }
+        catch (ArgumentException) { return false; }
+        catch (System.ComponentModel.Win32Exception) { return true; } // protégé, donc bien là
+    }
+
+    void SendGames()
+    {
+        var linked = cfg.P.SelectMany(p => p.g).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Task.Run(() => { var list = games.List(linked); ui.Post(_ => window?.Send(new { t = "games", list = list.Select(x => new { k = x.Key, n = x.Name, i = x.Icon, at = x.At, s = x.Steam }) }), null); });
+    }
+
+    void PickGame()
+    {
+        using var pick = new OpenFileDialog { Title = "Choisir un jeu ou un programme", Filter = "Programmes|*.exe" };
+        if (pick.ShowDialog(window) != DialogResult.OK) return;
+        lock (games) games.AddFile(pick.FileName);
+        SendGames();
+    }
+
+    /// <summary>Seulement quand on le demande : rien n'est envoyé, on lit le numéro de la dernière version publiée.</summary>
+    async void CheckUpdate()
+    {
+        var found = "";
+        try
+        {
+            using var web = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            web.DefaultRequestHeaders.UserAgent.ParseAdd("SoundKnob");
+            using var doc = JsonDocument.Parse(await web.GetStringAsync("https://api.github.com/repos/Ant3ch/SoundKnob/releases/latest"));
+            found = doc.RootElement.GetProperty("tag_name").GetString()!.TrimStart('v');
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException) { }
+        bool newer = Version.TryParse(found, out var a) && Version.TryParse(Application.ProductVersion.Split('+')[0], out var b) && a > b;
+        window?.Send(new { t = "update", found, newer });
     }
 
     object? Best()
@@ -500,7 +548,10 @@ sealed class App : ApplicationContext, IOutput
             case "top": MakeTop(); break;
             case "theme": ShareTheme(m.GetProperty("n").GetString()!, m.GetProperty("text").GetString()!); break;
             case "outs": Task.Run(() => { var list = Player.Outputs(); ui.Post(_ => window?.Send(new { t = "outs", list }), null); }); break;
-            case "apps": window?.Send(new { t = "apps", list = Foreground.Windows().Select(a => new { n = a.Name, w = a.Title }) }); break;
+            case "games": SendGames(); break;
+            case "pickgame": PickGame(); break;
+            case "update": CheckUpdate(); break;
+            case "getupdate": Process.Start(new ProcessStartInfo("https://github.com/Ant3ch/SoundKnob/releases/latest") { UseShellExecute = true }); break;
             case "admin": RestartAsAdmin(); break;
             case "reset":
                 cfg.S = new(); cfg.P.Clear();  cfg.Seen.Clear(); cfg.NextId = 0; cfg.Act = -1;

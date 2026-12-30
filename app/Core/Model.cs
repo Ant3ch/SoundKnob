@@ -67,6 +67,8 @@ public sealed class Settings
     public bool re { get; set; }                     // réappuyer sur la touche d'un son l'arrête
     public bool say { get; set; }                    // montrer le nom du son joué
 
+    public bool back { get; set; } = true;           // en quittant un jeu, revenir à la soundboard d'avant
+
     // sans Soundpad
     public string src { get; set; } = "pad";         // pad : synchronisé avec Soundpad | solo : SoundKnob seul
     public string cable { get; set; } = "";          // sortie qui va vers les amis quand SoundKnob joue lui-même

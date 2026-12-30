@@ -209,7 +209,8 @@ public sealed class SoundpadClient : IDisposable
                 var s = same ? now!.Sounds.FirstOrDefault(x => x.Url == url && x.Label == label) ?? now.Sounds.FirstOrDefault(x => x.Url == url) : null;
                 if (s != null)
                 {
-                    var answer = await Ask($"DoPlaySoundFromCategory({c.Index}, {s.Index}, {Text(speakers)}, {Text(mic)})");
+                    // Soundpad attend la place du son dans la catégorie, pas son numéro, qui compte toute la bibliothèque.
+                    var answer = await Ask($"DoPlaySoundFromCategory({c.Index}, {now!.Sounds.ToList().IndexOf(s) + 1}, {Text(speakers)}, {Text(mic)})");
                     if (!answer.StartsWith("R-200")) Failed?.Invoke("Soundpad a refusé de jouer ce son : " + answer);
                     return;
                 }
@@ -301,7 +302,7 @@ public sealed class SoundpadClient : IDisposable
             if (source == null || row == null) { ok = true; return; } // déjà parti
             problem = $"Son copié, mais Soundpad n’a pas voulu le retirer de « {from} ».";
             string before = Contents(), wanted = Contents(source, row);
-            if (!(await Ask($"DoSelectCategory({source.Index})")).StartsWith("R-200") || !(await Ask($"DoSelectIndex({row.Index})")).StartsWith("R-200")) return;
+            if (!(await Ask($"DoSelectCategory({source.Index})")).StartsWith("R-200") || !(await Ask($"DoSelectIndex({source.Sounds.ToList().IndexOf(row) + 1})")).StartsWith("R-200")) return;
             var answer = await Ask("DoRemoveSelectedEntries(false)");
             var state = before;
             for (int k = 0; k < 10 && state == before && answer.StartsWith("R-200"); k++) { await Task.Delay(100, stop.Token); await Reread(); state = Contents(); }

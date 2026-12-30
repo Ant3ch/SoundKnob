@@ -6,7 +6,7 @@ Change de soundboard Soundpad avec le knob du clavier MSI FORGE GK320.
 - L'icône près de l'horloge ouvre les réglages, met en pause ou quitte.
 - **Tourner** : volume Windows. **Appuyer et tourner** : soundboards. **Garder appuyé** : revoir les sons. **Appui court** : rien, ou muet si tu le choisis.
 - **Volume des sons** : tiens la touche choisie dans Réglages > Knob et tourne.
-- **Un jeu, une soundboard** : menu « ⋯ » de la soundboard, « Avec un jeu ».
+- **Un jeu, une soundboard** : Réglages > Jeux. Choisis une soundboard à côté d'un jeu Steam ou d'un des derniers programmes. En quittant le jeu, l'ancienne revient.
 - **Sans Soundpad** : s'il est fermé, SoundKnob joue les fichiers lui-même, et tout se resynchronise à son ouverture. Réglages > Sons > « SoundKnob seul » pour ne plus l'utiliser. Pour que des amis entendent les sons sans Soundpad, il faut un câble audio virtuel.
 - **Ajouter des sons** : dépose des fichiers ou un dossier dans la fenêtre. Ce qui est ajouté sans Soundpad lui est envoyé quand il s'ouvre.
 - **Apparence** : une image déposée sur une soundboard ou dans Réglages > Affichage, couleurs, police et CSS (Réglages > Affichage > CSS personnalisé > Guide).
