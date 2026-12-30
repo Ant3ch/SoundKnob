@@ -392,6 +392,7 @@ sealed class App : ApplicationContext, IOutput
     bool pinned;
     public void TogglePin()
     {
+        if (!pinned && OnKnob.Count == 0) { Show(new { t = "empty" }); return; }
         pinned = !pinned;
         Journal.Add("soundboard " + (pinned ? "affichée" : "rangée"));
         Show(OverlayState());

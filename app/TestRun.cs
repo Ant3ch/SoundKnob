@@ -28,7 +28,7 @@ sealed class TestRun(string folder, App app, bool fake)
         {
             for (int k = 0; k < (Environment.GetEnvironmentVariable("SK_PART") == "f" ? 10 : 100) && !(app.Linked && app.Config.P.Count > 0); k++) await Task.Delay(50);
             log.Add($"Soundpad relié : {app.Linked}, {app.Config.P.Count} catégories, sur le knob : {string.Join(", ", app.Config.P.Where(p => !p.off).Select(p => $"{p.n} ({p.t})"))}");
-            if (fake) { await (Environment.GetEnvironmentVariable("SK_PART") switch { "c" => Moves(log), "d" => Extras(log), "e" => Alone(log), "f" => Late(log), "g" => Css(log), "h" => Themes(log), "i" => News(log), _ => Many(log) }); goto end; }
+            if (fake) { await (Environment.GetEnvironmentVariable("SK_PART") switch { "c" => Moves(log), "d" => Extras(log), "e" => Alone(log), "f" => Late(log), "g" => Css(log), "h" => Themes(log), "i" => News(log), "j" => Stuck(log), _ => Many(log) }); goto end; }
             if (Environment.GetEnvironmentVariable("SK_PART") == "b") goto partB;
             var boot = System.Diagnostics.Stopwatch.StartNew();
             while (!app.Overlays[0].Warm && boot.ElapsedMilliseconds < 8000) await Task.Delay(20);
@@ -434,6 +434,8 @@ sealed class TestRun(string folder, App app, bool fake)
             if (await w.Run("[...document.querySelectorAll('.tc[aria-pressed=true]')].map(x=>x.dataset.th).join()") != $"\"{k}\"") bad.Add($"{k} pas coché");
             if (await w.Run($"(()=>{{const s=new CSSStyleSheet();s.replaceSync('.x{{'+(THEMES[{k}].css||'')+'}}');return (THEMES[{k}].css||'').replace(/@keyframes[^{{]+\\{{(?:[^{{}}]*\\{{[^{{}}]*\\}})*\\s*\\}}/g,'').split('}}').filter(x=>x.trim()).length==s.cssRules[0].cssRules.length}})()") != "true") bad.Add($"{k} règle ignorée");
             app.OnInput(new(InputKind.Release)); await Task.Delay(330);
+            if (Environment.GetEnvironmentVariable("SK_CAS") != "touches") continue;
+            app.TogglePin(); await Task.Delay(330); using (var f = File.Create(Path.Combine(folder, $"p{k + 1:00}.png"))) await o.Snapshot(f); app.TogglePin(); await Task.Delay(120);
         }
         log.Add($"{count} thèmes, problèmes : {string.Join(", ", bad)}"); await Shot("b1.png");
         await w.Run("document.querySelector('#form').scrollTop=9999"); await Task.Delay(200); await Shot("b2.png");
@@ -492,6 +494,43 @@ sealed class TestRun(string folder, App app, bool fake)
         var top = app.Config.P.FirstOrDefault(p => p.top); log.Add($"les plus joués : {top?.n} = {string.Join(", ", top?.all ?? new())} ; ajout proposé {await w.Run("!!document.querySelector('[data-do=addto]')")}");
         await w.Run("document.querySelector('[data-view=regl]').click();document.querySelector('[data-pg=info]').click()"); await Task.Delay(500); await Shot("b3.png"); log.Add("à propos : " + await w.Run("document.querySelector('#form').innerText"));
         await w.Run("document.querySelector('[data-pg=knob]').click()"); await Task.Delay(300); await Shot("b4.png"); await w.Run("document.querySelector('[data-pg=touches]').click()"); await Task.Delay(300); await Shot("b5.png");
+        log.Add("erreurs : " + await w.Run("JSON.stringify(window.__err||[])") + await o.Run("JSON.stringify(window.__err||[])"));
+    }
+
+    /// <summary>Aucun message ne doit rester à l'écran, quel que soit le geste fait pendant qu'il est affiché.</summary>
+    async Task Stuck(List<string> log)
+    {
+        var w = app.OpenSettings(quiet: true); await Loaded(w); var o = app.Overlays[0]; var stuck = new List<string>(); int tried = 0;
+        await w.Run("wordShut();document.querySelector('[data-do=skip]').click();P.slice(0,3).forEach(q=>q.off=false);S.dbl='rien';save();sons()"); await Task.Delay(900);
+        void In(InputKind k, int d = 0, string key = "") => app.OnInput(new(k, d, k == InputKind.Notch, key));
+        var gestures = new (string, Action)[]
+        {
+            ("rien", () => { }), ("clic", () => { In(InputKind.Mode, 1); In(InputKind.Mode, 0); }), ("cran", () => { In(InputKind.Notch, 1); In(InputKind.Release); }),
+            ("trois crans", () => { for (int k = 0; k < 3; k++) In(InputKind.Notch, 1); In(InputKind.Release); }), ("touche", () => In(InputKind.Key, 0, "1")),
+            ("tout couper", () => In(InputKind.Key, 0, "0")), ("appui long", () => { In(InputKind.Peek, 1); In(InputKind.Peek, 0); }), ("volume", () => In(InputKind.Volume, 1)), ("réglage", () => app.Republish()),
+        };
+        var cards = new (string, object, int)[] { ("vide", new { t = "empty" }, 2200), ("volume", new { t = "vol", v = 40 }, 1200), ("son", new { t = "now", n = "Un son" }, 1100) };
+        var only = Environment.GetEnvironmentVariable("SK_CAS"); // les cas sont répartis entre plusieurs lancements
+        foreach (var mode in new[] { "hold", "flash" })
+        {
+            if (only is "flash" != (mode == "flash")) continue;
+            app.Config.S.padMode = mode; app.Config.S.padTime = 800; app.Republish(); await Task.Delay(300);
+            foreach (var (card, message, life) in cards)
+                foreach (var (name, act) in gestures)
+                {
+                    if (mode == "flash" ? card != "vide" : (only == "vide") != (card == "vide")) continue;
+                    tried++; app.Show(message); await Task.Delay(120); act(); await Task.Delay(100);
+                    for (int k = 0; k < (life + 900) / 50 && o.OnScreen; k++) await Task.Delay(50);
+                    if (o.OnScreen) { stuck.Add($"{card}+{name} ({mode})"); app.Republish(); await Task.Delay(500); }
+                }
+        }
+        log.Add($"{tried} cas, restés figés : {(stuck.Count == 0 ? "aucun" : string.Join(", ", stuck))}");
+        // soundboard gardée à l'écran : un message passe, puis elle revient
+        app.TogglePin(); await Task.Delay(400); app.Show(new { t = "vol", v = 40 }); await Task.Delay(100); In(InputKind.Mode, 1); In(InputKind.Mode, 0); await Task.Delay(1600);
+        log.Add("épinglée, après un message et un clic : " + await o.Run("document.querySelector('#pad').innerText.slice(0,20)")); app.TogglePin(); await Task.Delay(700); log.Add("puis rangée : " + !o.OnScreen);
+        // rien sur le knob, comme sur la capture
+        await w.Run("P.forEach(q=>q.off=true);save();sons()"); await Task.Delay(700); app.Config.S.mode = "click"; app.Republish();
+        for (int k = 0; k < 3; k++) In(InputKind.Notch, 1); await Task.Delay(200); In(InputKind.Mode, 1); await Task.Delay(700); In(InputKind.Mode, 0); await Task.Delay(3200); log.Add("rien sur le knob, tourné puis cliqué : " + (o.OnScreen ? "FIGÉ" : "disparu"));
         log.Add("erreurs : " + await w.Run("JSON.stringify(window.__err||[])") + await o.Run("JSON.stringify(window.__err||[])"));
     }
 }

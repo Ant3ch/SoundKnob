@@ -685,7 +685,7 @@ function buildPad(){
   dirty=false;play.forEach(clearTimeout);play.clear()}
 /* petit message à la place des touches ; elles sont redessinées ensuite */
 let dirty=false;const fresh=()=>{if(dirty){buildPad();place()}};
-function card(html,ms){clr();clearTimeout(warmT);showSel(false);pad$.className='touches pad'+(vS(pad$)?'':' off');pad$.innerHTML='<div class="pin">'+html+'</div>';dirty=true;place();show(pad$,true);
+function card(html,ms){clr(true);clearTimeout(warmT);showSel(false);pad$.className='touches pad'+(vS(pad$)?'':' off');pad$.innerHTML='<div class="pin">'+html+'</div>';dirty=true;place();show(pad$,true);
   padT=setTimeout(()=>{padT=0;if(S.padMode=='always'){fresh();return idle()}show(pad$,false);idle()},ms);idle()}
 function padLcd(t){const e=$('[data-pl]',pad$);if(e)e.innerHTML=dots(t||[P[act].n,P[act].t+' sons'],{cols:128,rows:22})}
 /* ── affichage : apparaître, valider, disparaître ── */
@@ -699,7 +699,9 @@ function place(){const W=SW,H=720,m=26,R=[];
   for(const[e,z,pos]of[[sel$,S.size,S.pos],[pad$,S.padSize,S.padPos]]){const w=e.offsetWidth,h=e.offsetHeight,s=Math.min(z/100,(W-2*m)/w,(H-2*m)/h),x=m+(W-2*m-w*s)*(pos%3)/2,y=m+(H-2*m-h*s)*Math.floor(pos/3)/2;
     e.style.transform=`translate(${x}px,${y}px) scale(${s})`;R.push([x,y,x+w*s,y+h*s])}
   const[a,b]=R;over=S.layout!='none'&&a[0]<b[2]&&b[0]<a[2]&&a[1]<b[3]&&b[1]<a[3]}
-const clr=()=>{clearTimeout(timer);clearTimeout(later);clearTimeout(padT);padT=0;sel$.classList.remove('turn','ok')};
+const clr=keep=>{clearTimeout(timer);clearTimeout(later);clearTimeout(padT);
+  /* ce minuteur devait effacer un message ou les touches : sans lui, ils resteraient à l'écran */
+  if(padT&&!keep){if(S.padMode=='always')fresh();else show(pad$,false)}padT=0;sel$.classList.remove('turn','ok')};
 function motion(){const l=Math.max(-.95,Math.min(.95,acc/S.crans));B.style.setProperty('--lean',l);sel$.style.setProperty('--lean',S.lean?l:0);B.style.setProperty('--turn',paged()?sel%8:turn);B.style.setProperty('--rot',rot+'deg');if(S.style=='vitre')netKick()}
 function vars(){scr.dataset.style=S.style;scr.dataset.scene=S.scene;scr.dataset.ease=S.ease;B.classList.toggle('calm',!tEff());
   for(const[k,v]of Object.entries({'--op':S.op/100,'--r':S.r/100,'--t':tEff()+'ms','--dwell':S.dwell+'ms','--ring':(S.ring??2)+'px'}))B.style.setProperty(k,v);
