@@ -11,7 +11,7 @@ static class Program
     {
         string? Arg(string name) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
         var data = Arg("--data") ?? DataFolder();
-        var id = "SoundKnob-" + (Arg("--data") is { } d ? d.GetHashCode(StringComparison.OrdinalIgnoreCase).ToString() : Environment.UserName);
+        var id = "SoundKnob-" + (Arg("--data") is { } d ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(d).ToLowerInvariant())))[..16] : Environment.UserName);
         if (int.TryParse(Arg("--after"), out var old)) // relancé en administrateur : on attend que l'autre soit fermé
             try { using var before = Process.GetProcessById(old); before.WaitForExit(10000); } catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
         EventWaitHandle wake;
