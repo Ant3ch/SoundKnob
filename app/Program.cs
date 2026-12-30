@@ -490,12 +490,24 @@ sealed class App : ApplicationContext, IOutput
         return list.Select(s => s.Bounds).ToList();
     }
 
+    int reopened;
+    /// <summary>Page restée vide : on refait la fenêtre, deux fois au plus.</summary>
+    void Reopen()
+    {
+        Journal.Add("fenêtre restée vide");
+        if (++reopened > 2 || window is not { } old) return;
+        bool quiet = old.Quiet;
+        old.Close();
+        OpenSettings(quiet);
+    }
+
     internal SettingsWindow OpenSettings(bool quiet = false)
     {
         if (window == null)
         {
             window = new SettingsWindow(environment, icon);
             window.Received += OnSettings;
+            window.Stuck += Reopen;
             window.Deactivate += (_, _) => input.Logic.Paused = false; // la fenêtre le redemande à son retour
             window.FormClosed += (_, _) => { window = null; input.Logic.Paused = false; checking = false; listen.Stop(); };
             SendSettings();

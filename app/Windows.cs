@@ -17,7 +17,7 @@ abstract class WebWindow : Form
     {
         await View.EnsureCoreWebView2Async(await environment);
         var core = View.CoreWebView2;
-        core.SetVirtualHostNameToFolderMapping("soundknob.local", Path.Combine(AppContext.BaseDirectory, "ui"), CoreWebView2HostResourceAccessKind.DenyCors);
+        core.SetVirtualHostNameToFolderMapping("soundknob.local", Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "ui")), CoreWebView2HostResourceAccessKind.DenyCors);
         core.Settings.AreDefaultContextMenusEnabled = false;
         core.Settings.IsZoomControlEnabled = false;
         core.Settings.IsStatusBarEnabled = false;
@@ -29,12 +29,14 @@ abstract class WebWindow : Form
         {
             using var doc = JsonDocument.Parse(e.WebMessageAsJson);
             var kind = doc.RootElement.GetProperty("t").GetString()!;
-            if (kind == "ready") { ready = true; foreach (var m in waiting) core.PostWebMessageAsJson(m); waiting.Clear(); }
+            if (kind == "ready") { ready = true; Loaded(); foreach (var m in waiting) core.PostWebMessageAsJson(m); waiting.Clear(); }
             Dropped = kind == "drop" ? e.AdditionalObjects.OfType<CoreWebView2File>().Select(f => f.Path).ToList() : new();
             Received?.Invoke(kind, doc.RootElement);
         };
         core.Navigate("https://soundknob.local/" + mode + ".html");
     }
+
+    protected virtual void Loaded() { }
 
     public void Send(object message)
     {
@@ -120,9 +122,26 @@ sealed class SettingsWindow : WebWindow
         ClientSize = new Size(Math.Min(LogicalToDeviceUnits(1080), area.Width - 40), Math.Min(LogicalToDeviceUnits(680), area.Height - 60));
         MinimumSize = new Size(LogicalToDeviceUnits(760), LogicalToDeviceUnits(520));
         StartPosition = FormStartPosition.CenterScreen;
+        // Si la page prend le focus avant d'être chargée, WebView2 peut rester bloqué sur une page vide.
+        View.Enabled = false;
         Controls.Add(View);
         int on = dark ? 1 : 0;
         Native.DwmSetWindowAttribute(Handle, 20, ref on, 4);
         _ = Open(environment, "index");
+        late.Tick += (_, _) => { late.Stop(); if (!Ready) Stuck?.Invoke(); };
+        late.Start();
     }
+
+    readonly System.Windows.Forms.Timer late = new() { Interval = 6000 };
+    /// <summary>La page n'est toujours pas là.</summary>
+    public event Action? Stuck;
+
+    protected override void Loaded()
+    {
+        late.Stop();
+        View.Enabled = true;
+        if (ActiveForm == this) View.Focus();
+    }
+
+    protected override void Dispose(bool disposing) { if (disposing) late.Dispose(); base.Dispose(disposing); }
 }
