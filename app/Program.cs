@@ -245,6 +245,24 @@ sealed class App : ApplicationContext, IOutput
         if (pick.ShowDialog(window) == DialogResult.OK) AddGames(new[] { pick.FileName });
     }
 
+    void PickPad()
+    {
+        using var pick = new OpenFileDialog { Title = "Choisir Soundpad", Filter = "Programmes|*.exe" };
+        if (PadPath.Full(cfg.S.padExe, AppContext.BaseDirectory) is { Length: > 0 } old && Directory.Exists(Path.GetDirectoryName(old))) pick.InitialDirectory = Path.GetDirectoryName(old)!;
+        if (pick.ShowDialog(window) != DialogResult.OK) return;
+        cfg.S.padExe = PadPath.Keep(pick.FileName, AppContext.BaseDirectory);
+        Publish();
+        saveSoon.Start();
+    }
+
+    void OpenPad()
+    {
+        var path = PadPath.Full(cfg.S.padExe, AppContext.BaseDirectory);
+        if (!File.Exists(path)) { Say("Soundpad n’est plus à cet endroit. Choisis-le à nouveau."); return; }
+        try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(path)! }); }
+        catch (System.ComponentModel.Win32Exception) { Say("Impossible d’ouvrir Soundpad."); }
+    }
+
     void AddGames(IEnumerable<string> paths)
     {
         var added = new List<Game>();
@@ -570,6 +588,8 @@ sealed class App : ApplicationContext, IOutput
             case "outs": Task.Run(() => { var list = Player.Outputs(); ui.Post(_ => window?.Send(new { t = "outs", list }), null); }); break;
             case "games": SendGames(); break;
             case "pickgame": PickGame(); break;
+            case "pickpad": PickPad(); break;
+            case "openpad": OpenPad(); break;
             case "forgetgame":
                 var key = m.GetProperty("k").GetString()!;
                 lock (games) games.Forget(key);
