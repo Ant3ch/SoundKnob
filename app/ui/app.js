@@ -154,6 +154,7 @@ sons:()=>`${row('Soundpad',se('src',[['pad','Synchronisé avec Soundpad'],['solo
   ${row('Volume dans le casque',rg('myVol'))}
   ${row('Envoyer à mes amis par',cables(),'Sans Soundpad, tes amis n’entendent les sons qu’avec un câble audio virtuel, comme Voicemeeter ou VB-CABLE. Choisis-le ici, puis prends-le comme micro dans Discord.')}
   ${S.src=='solo'?'':`<h3>Synchronisation avec Soundpad</h3>
+  ${row('Emplacement de Soundpad',`<span class="btns">${S.padExe&&!LINK.linked?'<button class="btn" data-do="openpad">Ouvrir</button>':''}<button class="btn" data-do="pickpad">${S.padExe?'Changer':'Choisir'}</button>${S.padExe?'<button class="btn" data-do="nopad">Retirer</button>':''}</span>`,S.padExe||'Choisis Soundpad.exe pour pouvoir l’ouvrir d’ici.')}
   ${row('Reprendre les touches du pavé',ck('keys'),'Une touche du pavé réglée dans Soundpad est reprise ici.')}
   ${row('Remplir les touches vides',ck('fill'),'Les nouveaux sons prennent les touches 1 à 9 encore libres.')}
   ${row('Nouvelles catégories sur le knob',ck('autoKnob'))}
@@ -389,6 +390,8 @@ document.addEventListener('click',e=>{
   else if(d.do=='tdel'){if(!d.sure){d.sure=1;b.textContent='Confirmer';return}const t=allThemes().find(t=>t.own&&same(look(),t.l));S.themes=S.themes.filter(x=>x.n!=t.n);save();regl()}
   else if(d.gforget)b.blur(),post({t:'forgetgame',k:d.gforget});
   else if(d.do=='pickgame')post({t:'pickgame'});
+  else if(d.do=='pickpad'||d.do=='openpad'){if(saveT){clearTimeout(saveT);saveT=0;push()}post({t:d.do})}
+  else if(d.do=='nopad'){S.padExe='';save();regl()}
   else if(d.do=='gall'){gAll=true;regl()}
   else if(d.do=='update'){b.disabled=true;post({t:'update'})}
   else if(d.do=='getupdate')post({t:'getupdate'});

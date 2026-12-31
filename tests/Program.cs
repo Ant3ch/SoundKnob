@@ -228,6 +228,12 @@ foreach (var f in new[] { "essai1.log", "essai2.log" })
     Check("import : sons retrouvés malgré un autre dossier", im.P.Single(p => p.n == "Perso").all.SequenceEqual(new[] { "b" }));
     foreach (var bad in new[] { "", "{}", "[]", "abc", "{\"S\":null,\"P\":null}", "{\"S\":{},\"P\":[null]}" }) { File.WriteAllText(file, bad); Check("import refusé : " + bad, Store.Import(file) == null); }
     File.Delete(file);
+    // emplacement de Soundpad : relatif quand il est rangé avec SoundKnob
+    string root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "cle")), home = Path.Combine(root, "SoundKnob") + Path.DirectorySeparatorChar, moved = Path.Combine(root, "ailleurs", "SoundKnob");
+    string beside = Path.Combine(root, "Soundpad", "Soundpad.exe"), inside = Path.Combine(home, "Soundpad", "Soundpad.exe"), far = Path.Combine(Path.GetDirectoryName(root)!, "Soundpad.exe");
+    Check("Soundpad à côté : suit le dossier", PadPath.Full(PadPath.Keep(beside, home), moved) == Path.Combine(root, "ailleurs", "Soundpad", "Soundpad.exe"), PadPath.Keep(beside, home));
+    Check("Soundpad dedans : suit le dossier", PadPath.Full(PadPath.Keep(inside, home), moved) == Path.Combine(moved, "Soundpad", "Soundpad.exe"), PadPath.Keep(inside, home));
+    Check("Soundpad ailleurs : chemin complet", PadPath.Keep(far, home) == far && PadPath.Full(far, moved) == far && PadPath.Full("", home) == "");
     var nest = Parse("<Category index=\"2\" name=\"Mes sons\"><Sound index=\"1\" url=\"C:\\a.mp3\" title=\"a\"/><Category index=\"3\" name=\"Nuit\"><Sound index=\"1\" url=\"C:\\b.mp3\" title=\"b\"/><Category index=\"4\" name=\"X\"/></Category></Category>", Cat(5, "X"));
     Check("sous-catégories", string.Join('|', nest.Cats.Select(c => $"{c.Index}{c.Name}<{c.Up}:{c.Sounds.Count}")) == "2Mes sons<:1|3Nuit<Mes sons:1|4Nuit / X<Nuit:0|5X<:0", string.Join('|', nest.Cats.Select(c => $"{c.Index}{c.Name}<{c.Up}:{c.Sounds.Count}")));
     var nc = new Config(); Sync.Apply(nc, nest); Check("sous-catégorie rattachée", nc.P[1].up == "Mes sons" && nc.P[1].t == 1);

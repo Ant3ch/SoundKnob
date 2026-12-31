@@ -82,6 +82,7 @@ public sealed class Settings
     public string css { get; set; } = "";
 
     // synchro Soundpad
+    public string padExe { get; set; } = "";         // Soundpad.exe, chemin complet ou par rapport à SoundKnob
     public bool autoKnob { get; set; }               // mettre les nouvelles catégories sur le knob
     public bool fill { get; set; } = true;           // remplir les touches vides
     public bool keys { get; set; } = true;           // reprendre les touches du pavé déjà réglées dans Soundpad
